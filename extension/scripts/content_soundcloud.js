@@ -26,9 +26,12 @@
     setupMessageListener();
     scanAndInject();
 
-    // Observe DOM for newly loaded tracks/feed items
+    let scDebounceTimer = null;
     const observer = new MutationObserver(() => {
-      scanAndInject();
+      if (scDebounceTimer) clearTimeout(scDebounceTimer);
+      scDebounceTimer = setTimeout(() => {
+        scanAndInject();
+      }, 200);
     });
 
     observer.observe(document.body, {

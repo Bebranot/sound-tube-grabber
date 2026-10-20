@@ -292,22 +292,29 @@
     }
   }
 
+  let injectDebounceTimer = null;
+  function debouncedTryInject() {
+    if (injectDebounceTimer) clearTimeout(injectDebounceTimer);
+    injectDebounceTimer = setTimeout(() => {
+      tryInject();
+    }, 150);
+  }
+
   function observeYouTube() {
     tryInject();
 
-    // Listen to standard YouTube SPA lifecycle events
     window.addEventListener("yt-navigate-finish", () => {
-      setTimeout(tryInject, 500);
+      setTimeout(tryInject, 300);
     });
 
     window.addEventListener("yt-page-data-updated", () => {
-      setTimeout(tryInject, 500);
+      setTimeout(tryInject, 300);
     });
 
-    // Fallback mutation observer for dynamic DOM hydration
+    // Debounced mutation observer to save CPU cycles during video playback / scrolling
     const observer = new MutationObserver(() => {
       if (!document.getElementById("soundtube-yt-btn")) {
-        tryInject();
+        debouncedTryInject();
       }
     });
 

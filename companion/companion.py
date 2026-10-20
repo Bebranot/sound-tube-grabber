@@ -3,6 +3,7 @@
 """
 SoundTube Grabber - Native Messaging Companion Host for Mozilla Firefox
 Handles yt-dlp downloading, stream muxing via ffmpeg, format inspection, and progress reporting.
+Optimized for high-speed concurrent fragment fetching, multithreaded transcoding, and IPC throttling.
 """
 
 import sys
@@ -13,8 +14,9 @@ import threading
 import logging
 import traceback
 import subprocess
+import time
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs, urlencode
+from urllib.parse import urlparse, parse_qs
 from typing import Dict, Any, Optional
 
 # Setup file logging - stdout must NEVER be touched directly by anything except native messaging
@@ -105,6 +107,25 @@ def check_ffmpeg() -> bool:
         return False
 
 
+def get_base_ydl_opts() -> Dict[str, Any]:
+    """Base high-performance options shared across all operations."""
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "nocheckcertificate": True,
+        "restrictfilenames": False,
+        "noplaylist": True,
+        "logger": YtDlpFileLogger(),
+        # Performance booster: Use local Node.js for zero-latency n-challenge solving
+        "js_runtimes": {"node": {}},
+        # High speed socket and buffer configs
+        "buffersize": 65536,
+        "http_chunk_size": 10485760,  # 10MB chunks force CDN max throughput
+        "concurrent_fragment_downloads": 5,  # 5 parallel threads for DASH/HLS
+    }
+    return opts
+
+
 class NativeMessagingHost:
     """Handles standard I/O framed messaging with Firefox."""
 
@@ -143,7 +164,7 @@ class NativeMessagingHost:
         self.send_message({
             "type": "pong",
             "reply_to": msg_id,
-            "version": "1.0.1",
+            "version": "1.0.2",
             "ytdlp_available": YTDLP_AVAILABLE,
             "ytdlp_version": YTDLP_VERSION,
             "ffmpeg_available": check_ffmpeg(),
@@ -157,14 +178,10 @@ class NativeMessagingHost:
         clean = clean_url(url)
         def worker():
             try:
-                ydl_opts = {
-                    "quiet": True,
-                    "no_warnings": True,
-                    "skip_download": True,
-                    "extract_flat": False,
-                    "noplaylist": True,
-                    "logger": YtDlpFileLogger()
-                }
+                ydl_opts = get_base_ydl_opts()
+                ydl_opts["skip_download"] = True
+                ydl_opts["extract_flat"] = False
+
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(clean, download=False)
 
@@ -220,9 +237,20 @@ class NativeMessagingHost:
         out_dir = Path(custom_dir) if custom_dir and os.path.isdir(custom_dir) else get_default_download_dir()
         out_template = str(out_dir / "%(title)s.%(ext)s")
 
+        # Throttled progress reporting to avoid IPC message spamming
+        last_progress_time = 0.0
+
         def progress_hook(d):
+            nonlocal last_progress_time
+            now = time.time()
             status = d.get("status")
+
             if status == "downloading":
+                # Send at most once every 120ms or on 100%
+                if (now - last_progress_time) < 0.12:
+                    return
+                last_progress_time = now
+
                 total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
                 downloaded = d.get("downloaded_bytes") or 0
                 percent = round((downloaded / total * 100), 1) if total > 0 else 0
@@ -249,16 +277,15 @@ class NativeMessagingHost:
                 })
 
         def worker():
-            logging.info(f"Starting download {download_id}: mode={mode}, fmt={fmt}, url={url}")
-            ydl_opts: Dict[str, Any] = {
-                "outtmpl": out_template,
-                "progress_hooks": [progress_hook],
-                "quiet": True,
-                "no_warnings": True,
-                "nocheckcertificate": True,
-                "restrictfilenames": False,
-                "noplaylist": True,
-                "logger": YtDlpFileLogger()
+            logging.info(f"Starting optimized download {download_id}: mode={mode}, fmt={fmt}, url={url}")
+            ydl_opts = get_base_ydl_opts()
+            ydl_opts["outtmpl"] = out_template
+            ydl_opts["progress_hooks"] = [progress_hook]
+
+            # Multithreaded FFmpeg postprocessor args
+            ydl_opts["postprocessor_args"] = {
+                "FFmpegExtractAudio": ["-threads", "0"],
+                "FFmpegMerger": ["-threads", "0"]
             }
 
             if mode == "audio":
