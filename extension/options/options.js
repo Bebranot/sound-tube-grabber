@@ -10,7 +10,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const audioQualitySelect = document.getElementById("setting-audio-quality");
   const videoQualitySelect = document.getElementById("setting-video-quality");
   const videoFormatSelect = document.getElementById("setting-video-format");
-  const downloadDirInput = document.getElementById("setting-download-dir");
+  const audioDownloadDirInput = document.getElementById("setting-audio-download-dir");
+  const videoDownloadDirInput = document.getElementById("setting-video-download-dir");
   const filenameTemplateSelect = document.getElementById("setting-filename-template");
 
   // Enhancements
@@ -28,9 +29,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   const detailYtdlp = document.getElementById("detail-ytdlp");
   const detailFfmpeg = document.getElementById("detail-ffmpeg");
   const detailFolder = document.getElementById("detail-folder");
+  const detailFolderVideo = document.getElementById("detail-folder-video");
   const btnPing = document.getElementById("btn-ping");
   const btnUpdate = document.getElementById("btn-update-ytdlp");
   const btnOpenDir = document.getElementById("btn-open-dir");
+  const btnOpenVideoDir = document.getElementById("btn-open-video-dir");
   const btnOpenLog = document.getElementById("btn-open-log");
 
   // 1. Load Current Settings
@@ -43,7 +46,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         audioQualitySelect.value = s.audioQuality || "320";
         videoQualitySelect.value = s.videoQuality || "best";
         videoFormatSelect.value = s.videoFormat || "mp4";
-        downloadDirInput.value = s.downloadDir || "";
+        audioDownloadDirInput.value = s.audioDownloadDir || s.downloadDir || "";
+        videoDownloadDirInput.value = s.videoDownloadDir || "";
         filenameTemplateSelect.value = s.filenameTemplate || "%(title)s.%(ext)s";
 
         embedThumbnailCheckbox.checked = s.embedThumbnail !== false;
@@ -71,7 +75,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         indicator.textContent = "Подключен";
         detailYtdlp.textContent = `yt-dlp v${res.ytdlp_version || "OK"}`;
         detailFfmpeg.textContent = res.ffmpeg_available ? "Найден в PATH (OK)" : "Не найден в PATH (нужен для склейки)";
-        detailFolder.textContent = res.default_download_dir || "~/Downloads/SoundTube";
+        detailFolder.textContent = res.default_audio_dir || res.default_download_dir || "~/Downloads/SoundTube";
+        if (detailFolderVideo) {
+          detailFolderVideo.textContent = res.default_video_dir || "~/Downloads";
+        }
       } else {
         indicator.className = "badge badge-danger";
         indicator.textContent = "Не найден";
@@ -94,7 +101,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       audioQuality: audioQualitySelect.value,
       videoQuality: videoQualitySelect.value,
       videoFormat: videoFormatSelect.value,
-      downloadDir: downloadDirInput.value.trim(),
+      audioDownloadDir: audioDownloadDirInput.value.trim(),
+      videoDownloadDir: videoDownloadDirInput.value.trim(),
+      downloadDir: audioDownloadDirInput.value.trim(), // backward compat
       filenameTemplate: filenameTemplateSelect.value,
       embedThumbnail: embedThumbnailCheckbox.checked,
       embedMetadata: embedMetadataCheckbox.checked,
@@ -136,8 +145,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   btnOpenDir.addEventListener("click", () => {
-    browser.runtime.sendMessage({ action: "OPEN_FOLDER", path: downloadDirInput.value.trim() });
+    browser.runtime.sendMessage({ action: "OPEN_FOLDER", path: audioDownloadDirInput.value.trim(), mode: "audio" });
   });
+
+  if (btnOpenVideoDir) {
+    btnOpenVideoDir.addEventListener("click", () => {
+      browser.runtime.sendMessage({ action: "OPEN_FOLDER", path: videoDownloadDirInput.value.trim(), mode: "video" });
+    });
+  }
 
   btnOpenLog.addEventListener("click", () => {
     browser.runtime.sendMessage({ action: "OPEN_LOG" });

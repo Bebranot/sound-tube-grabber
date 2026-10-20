@@ -9,7 +9,9 @@ const DEFAULT_SETTINGS = {
   audioQuality: "320",         // "320", "256", "192", "best"
   videoQuality: "best",        // "best", "1080p", "720p", "1440p", "4k"
   videoFormat: "mp4",          // "mp4", "mkv"
-  downloadDir: "",             // custom path or empty for default
+  audioDownloadDir: "",        // custom audio path or empty for default (~/Downloads/SoundTube)
+  videoDownloadDir: "",        // custom video path or empty for default (~/Downloads)
+  downloadDir: "",             // backward compatibility fallback
   embedThumbnail: true,        // in-file cover art
   embedMetadata: true,         // ID3 tags (artist, title, etc.)
   sponsorBlock: false,         // cut filler/sponsor segments
@@ -25,6 +27,8 @@ let companionStatus = {
   ytdlp_version: "unknown",
   ffmpeg_available: false,
   default_download_dir: "",
+  default_audio_dir: "",
+  default_video_dir: "",
   lastChecked: null,
   error: null
 };
@@ -35,7 +39,11 @@ const pendingRequests = new Map();
 // Retrieve current settings
 async function getSettings() {
   const data = await browser.storage.sync.get("settings");
-  return Object.assign({}, DEFAULT_SETTINGS, data.settings || {});
+  const s = Object.assign({}, DEFAULT_SETTINGS, data.settings || {});
+  if (!s.audioDownloadDir && s.downloadDir) {
+    s.audioDownloadDir = s.downloadDir;
+  }
+  return s;
 }
 
 // Connect to Native Messaging Host
@@ -113,6 +121,8 @@ function handleCompanionMessage(msg) {
       ytdlp_version: msg.ytdlp_version,
       ffmpeg_available: msg.ffmpeg_available,
       default_download_dir: msg.default_download_dir,
+      default_audio_dir: msg.default_audio_dir || msg.default_download_dir,
+      default_video_dir: msg.default_video_dir || "",
       lastChecked: Date.now(),
       error: null
     };
@@ -224,16 +234,26 @@ function broadcastMessage(message) {
 async function triggerDownload(params) {
   const settings = await getSettings();
   const downloadId = "dl_" + Math.random().toString(36).substring(2, 9);
+  const mode = params.mode || settings.mode;
+
+  let downloadDir = params.download_dir;
+  if (!downloadDir) {
+    if (mode === "video") {
+      downloadDir = settings.videoDownloadDir || "";
+    } else {
+      downloadDir = settings.audioDownloadDir || settings.downloadDir || "";
+    }
+  }
 
   const payload = {
     action: "download",
     download_id: downloadId,
     url: params.url,
-    mode: params.mode || settings.mode,
-    format: params.format || (params.mode === "video" ? settings.videoFormat : settings.audioFormat),
+    mode: mode,
+    format: params.format || (mode === "video" ? settings.videoFormat : settings.audioFormat),
     audio_quality: params.audio_quality || settings.audioQuality,
     video_quality: params.video_quality || settings.videoQuality,
-    download_dir: params.download_dir || settings.downloadDir,
+    download_dir: downloadDir,
     embed_thumbnail: params.embed_thumbnail !== undefined ? params.embed_thumbnail : settings.embedThumbnail,
     embed_metadata: params.embed_metadata !== undefined ? params.embed_metadata : settings.embedMetadata,
     sponsorblock: params.sponsorblock !== undefined ? params.sponsorblock : settings.sponsorBlock,
@@ -338,7 +358,15 @@ browser.runtime.onMessage.addListener((req, sender, sendResponse) => {
 
   if (action === "OPEN_FOLDER") {
     getSettings().then((s) => {
-      sendToCompanion({ action: "open_folder", path: req.path || s.downloadDir });
+      const mode = req.mode || s.mode;
+      const defaultDir = mode === "video"
+        ? s.videoDownloadDir
+        : (s.audioDownloadDir || s.downloadDir);
+      sendToCompanion({
+        action: "open_folder",
+        path: req.path || defaultDir || "",
+        mode: mode
+      });
     });
     return Promise.resolve({ success: true });
   }

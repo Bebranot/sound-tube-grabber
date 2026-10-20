@@ -175,6 +175,7 @@ h2 {
 
 .companion-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 

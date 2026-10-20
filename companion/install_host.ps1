@@ -19,16 +19,16 @@ try {
     exit 1
 }
 
-# Check or install yt-dlp
-Write-Host "[2/4] Checking yt-dlp..." -NoNewline
+# Check or install yt-dlp & mutagen
+Write-Host "[2/4] Checking Python packages (yt-dlp, mutagen)..." -NoNewline
 try {
-    & python -c "import yt_dlp" 2>&1 | Out-Null
+    & python -c "import yt_dlp, mutagen" 2>&1 | Out-Null
     Write-Host " Installed." -ForegroundColor Green
 } catch {
-    Write-Host " Missing. Installing via pip..." -ForegroundColor Yellow
-    & python -m pip install -U yt-dlp
+    Write-Host " Missing dependencies. Installing via pip..." -ForegroundColor Yellow
+    & python -m pip install -U -r "$ScriptDir\requirements.txt"
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Failed to install yt-dlp." -ForegroundColor Red
+        Write-Host "Failed to install Python dependencies." -ForegroundColor Red
         exit 1
     }
 }

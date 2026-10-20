@@ -35,14 +35,19 @@
           <span id="detail-ffmpeg" class="detail-value">проверка...</span>
         </div>
         <div class="detail-row">
-          <span class="detail-label">Папка сохранения по умолчанию:</span>
+          <span class="detail-label">Папка аудио (по умолчанию):</span>
           <span id="detail-folder" class="detail-value">~/Downloads/SoundTube</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Папка видео (по умолчанию):</span>
+          <span id="detail-folder-video" class="detail-value">~/Downloads</span>
         </div>
       </div>
       <div class="companion-actions">
         <button id="btn-ping" class="secondary-btn">🔄 Проверить связь</button>
         <button id="btn-update-ytdlp" class="secondary-btn">⚡ Обновить yt-dlp</button>
-        <button id="btn-open-dir" class="secondary-btn">📂 Открыть папку</button>
+        <button id="btn-open-dir" class="secondary-btn">📂 Папка аудио</button>
+        <button id="btn-open-video-dir" class="secondary-btn">🎬 Папка видео</button>
         <button id="btn-open-log" class="secondary-btn">📋 Открыть лог</button>
       </div>
     </section>
@@ -149,8 +154,13 @@
         </div>
 
         <div class="form-group" style="margin-top: 8px;">
-          <label for="setting-download-dir">Пользовательская папка (оставьте пустым для ~/Downloads/SoundTube):</label>
-          <input type="text" id="setting-download-dir" class="text-field" placeholder="Например: D:\Music\SoundTube">
+          <label for="setting-audio-download-dir">Папка для аудио (оставьте пустым для ~/Downloads/SoundTube):</label>
+          <input type="text" id="setting-audio-download-dir" class="text-field" placeholder="По умолчанию: ~/Downloads/SoundTube (например D:\Music)">
+        </div>
+
+        <div class="form-group" style="margin-top: 8px;">
+          <label for="setting-video-download-dir">Папка для видео (оставьте пустым для ~/Downloads):</label>
+          <input type="text" id="setting-video-download-dir" class="text-field" placeholder="По умолчанию: ~/Downloads (например D:\Videos)">
         </div>
       </section>
 

@@ -50,9 +50,11 @@ SoundTube Grabber использует стандартный протокол �
 ```json
 {
   "action": "open_folder",
-  "path": "C:\\Users\\User\\Downloads\\SoundTube"
+  "path": "C:\\Users\\User\\Downloads\\SoundTube",
+  "mode": "audio"
 }
 ```
+*(Если `path` пустой, открывается папка по умолчанию: `~/Downloads/SoundTube` для audio или `~/Downloads` для video).*
 
 ### 1.5. `update_ytdlp`
 Фоновое обновление пакета `yt-dlp` через `pip install -U yt-dlp`.
@@ -71,8 +73,16 @@ SoundTube Grabber использует стандартный протокол �
 {
   "type": "pong",
   "reply_to": "req_123",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "ytdlp_available": true,
+  "ytdlp_version": "2026.10.15",
+  "ffmpeg_available": true,
+  "default_download_dir": "C:\\Users\\User\\Downloads\\SoundTube",
+  "default_audio_dir": "C:\\Users\\User\\Downloads\\SoundTube",
+  "default_video_dir": "C:\\Users\\User\\Downloads",
+  "log_file": "C:\\Users\\User\\...\\companion.log",
+  "status": "ready"
+}
   "ytdlp_version": "2026.08.19",
   "ffmpeg_available": true,
   "default_download_dir": "C:\\Users\\User\\Downloads\\SoundTube",

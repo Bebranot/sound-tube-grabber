@@ -196,7 +196,9 @@ document.addEventListener("DOMContentLoaded", async () => {
           format: currentMode === "audio" ? audioFormatSelect.value : (userSettings.videoFormat || "mp4"),
           audio_quality: userSettings.audioQuality || "320",
           video_quality: videoQualitySelect.value,
-          download_dir: userSettings.downloadDir || ""
+          download_dir: currentMode === "video"
+            ? (userSettings.videoDownloadDir || "")
+            : (userSettings.audioDownloadDir || userSettings.downloadDir || "")
         }
       });
       if (res && res.success) {
@@ -335,7 +337,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Footer Actions
   openFolderBtn.addEventListener("click", () => {
-    browser.runtime.sendMessage({ action: "OPEN_FOLDER" });
+    browser.runtime.sendMessage({ action: "OPEN_FOLDER", mode: currentMode });
   });
 
   openLogBtn.addEventListener("click", () => {

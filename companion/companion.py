@@ -84,11 +84,25 @@ def clean_url(raw_url: str) -> str:
         return raw_url
 
 
-def get_default_download_dir() -> Path:
-    """Return user's default Downloads/SoundTube directory."""
+def get_default_audio_dir() -> Path:
+    """Return user's default audio download directory (Downloads/SoundTube)."""
     downloads = Path.home() / "Downloads" / "SoundTube"
     downloads.mkdir(parents=True, exist_ok=True)
     return downloads
+
+
+def get_default_video_dir() -> Path:
+    """Return user's default video download directory (Downloads root)."""
+    downloads = Path.home() / "Downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    return downloads
+
+
+def get_default_download_dir(mode: str = "audio") -> Path:
+    """Return default download directory depending on media mode."""
+    if mode == "video":
+        return get_default_video_dir()
+    return get_default_audio_dir()
 
 
 def check_ffmpeg() -> bool:
@@ -159,11 +173,13 @@ class NativeMessagingHost:
         self.send_message({
             "type": "pong",
             "reply_to": msg_id,
-            "version": "1.1.0",
+            "version": "1.2.0",
             "ytdlp_available": YTDLP_AVAILABLE,
             "ytdlp_version": YTDLP_VERSION,
             "ffmpeg_available": check_ffmpeg(),
-            "default_download_dir": str(get_default_download_dir()),
+            "default_download_dir": str(get_default_audio_dir()),
+            "default_audio_dir": str(get_default_audio_dir()),
+            "default_video_dir": str(get_default_video_dir()),
             "log_file": str(LOG_FILE),
             "status": "ready"
         })
@@ -233,7 +249,16 @@ class NativeMessagingHost:
         sponsorblock = req.get("sponsorblock", False)
         filename_pattern = req.get("filename_template", "%(title)s.%(ext)s")
 
-        out_dir = Path(custom_dir) if custom_dir and os.path.isdir(custom_dir) else get_default_download_dir()
+        if custom_dir:
+            try:
+                out_dir = Path(custom_dir)
+                out_dir.mkdir(parents=True, exist_ok=True)
+            except Exception as e:
+                logging.warning(f"Could not use custom_dir '{custom_dir}': {e}. Falling back to default.")
+                out_dir = get_default_download_dir(mode=mode)
+        else:
+            out_dir = get_default_download_dir(mode=mode)
+
         out_template = str(out_dir / filename_pattern)
 
         last_progress_time = 0.0
@@ -375,10 +400,14 @@ class NativeMessagingHost:
         self.active_downloads[download_id] = thread
         thread.start()
 
-    def handle_open_folder(self, target_dir: Optional[str] = None) -> None:
+    def handle_open_folder(self, target_dir: Optional[str] = None, mode: str = "audio") -> None:
         """Open download directory in Windows Explorer."""
-        folder = Path(target_dir) if target_dir and os.path.isdir(target_dir) else get_default_download_dir()
+        if target_dir and os.path.isdir(target_dir):
+            folder = Path(target_dir)
+        else:
+            folder = get_default_download_dir(mode=mode)
         try:
+            folder.mkdir(parents=True, exist_ok=True)
             if os.name == "nt":
                 os.startfile(str(folder))
             else:
@@ -454,7 +483,7 @@ class NativeMessagingHost:
                 elif action == "download":
                     self.handle_download(msg)
                 elif action == "open_folder":
-                    self.handle_open_folder(msg.get("path"))
+                    self.handle_open_folder(msg.get("path"), mode=msg.get("mode", "audio"))
                 elif action == "show_in_folder":
                     self.handle_show_in_folder(msg.get("file_path", ""))
                 elif action == "open_log":
