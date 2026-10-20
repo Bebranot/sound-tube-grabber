@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoundTube Grabber</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div class="logo">
+      <img src="../icons/icon-48.png" alt="SoundTube" class="logo-icon">
+      <span class="logo-title">SoundTube</span>
+      <span class="version-tag">v1.0</span>
+    </div>
+    <div class="header-actions">
+      <button id="open-options-btn" class="icon-btn" title="Настройки">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Companion status banner -->
+  <div id="companion-status-card" class="status-card disconnected">
+    <span class="status-dot"></span>
+    <span id="companion-status-text">Проверка Companion...</span>
+    <button id="recheck-companion-btn" class="status-action-btn">Проверить</button>
+  </div>
+
+  <!-- Active Media Card -->
+  <main class="content">
+    <div id="media-card" class="media-card hidden">
+      <div class="media-thumbnail-container">
+        <img id="media-thumb" src="" alt="Thumbnail" class="media-thumb">
+        <span id="media-platform-badge" class="platform-badge">YT</span>
+      </div>
+      <div class="media-info">
+        <div id="media-title" class="media-title" title="">Загрузка информации...</div>
+        <div id="media-channel" class="media-channel">...</div>
+      </div>
+    </div>
+
+    <div id="no-media-placeholder" class="placeholder-card">
+      <div class="placeholder-icon">🎵</div>
+      <div class="placeholder-text">Откройте видео на YouTube или трек в SoundCloud для быстрого скачивания</div>
+      <input type="text" id="manual-url-input" class="manual-input" placeholder="Или вставьте ссылку сюда...">
+    </div>
+
+    <!-- Mode Selector Tabs -->
+    <div class="tabs-control">
+      <button class="tab-btn active" id="tab-audio" data-mode="audio">
+        <span>🎵 Только Звук</span>
+      </button>
+      <button class="tab-btn" id="tab-video" data-mode="video">
+        <span>🎬 Видео + Звук</span>
+      </button>
+    </div>
+
+    <!-- Format and Quality controls -->
+    <div class="controls-grid">
+      <!-- Audio options -->
+      <div id="audio-controls" class="control-group">
+        <label for="audio-format-select" class="control-label">Формат звука</label>
+        <select id="audio-format-select" class="select-input">
+          <option value="mp3" selected>MP3 (320 kbps High Quality)</option>
+          <option value="flac">FLAC (Lossless / Без потерь)</option>
+          <option value="m4a">M4A / AAC (Apple Compatible)</option>
+          <option value="opus">Opus (Оригинальный поток)</option>
+          <option value="wav">WAV (Uncompressed)</option>
+        </select>
+      </div>
+
+      <!-- Video options -->
+      <div id="video-controls" class="control-group hidden">
+        <label for="video-quality-select" class="control-label">Качество видео</label>
+        <select id="video-quality-select" class="select-input">
+          <option value="best" selected>Максимальное (до 4K / 60fps)</option>
+          <option value="1080p">1080p Full HD</option>
+          <option value="720p">720p HD</option>
+          <option value="1440p">1440p 2K</option>
+          <option value="4k">4K Ultra HD</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Download Trigger Button -->
+    <button id="download-action-btn" class="primary-btn">
+      <span class="btn-icon">⬇</span>
+      <span id="download-btn-text">Скачать в MP3</span>
+    </button>
+
+    <!-- Active Downloads Progress Section -->
+    <section class="downloads-section">
+      <div class="section-header">
+        <span>Загрузки в процессе</span>
+        <button id="open-folder-btn" class="text-link-btn">📂 Открыть папку</button>
+      </div>
+      <div id="downloads-list" class="downloads-list">
+        <div class="empty-downloads" id="empty-downloads-hint">Нет активных загрузок</div>
+      </div>
+    </section>
+  </main>
+  
+  <script src="popup.js"></script>
+</body>
+</html>

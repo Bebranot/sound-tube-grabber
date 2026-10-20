@@ -1,0 +1,95 @@
+/* SoundTube Grabber - SoundCloud Content Styles */
+
+.soundtube-sc-btn-container {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  vertical-align: middle;
+  margin-left: 6px;
+  font-family: Interstate, "Lucida Grande", "Lucida Sans Unicode", "Lucida Sans", Garuda, Verdana, Tahoma, sans-serif;
+  user-select: none;
+}
+
+.soundtube-sc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  background-color: #333;
+  border: 1px solid #444;
+  border-radius: 3px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.soundtube-sc-btn:hover {
+  background-color: #ff5500;
+  border-color: #ff5500;
+  color: #fff;
+}
+
+.soundtube-sc-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.soundtube-sc-btn.loading {
+  background-color: #e64d00;
+  border-color: #e64d00;
+  cursor: wait;
+}
+
+.soundtube-sc-btn.success {
+  background-color: #2ecc71;
+  border-color: #27ae60;
+}
+
+.soundtube-sc-btn.error {
+  background-color: #e74c3c;
+  border-color: #c0392b;
+}
+
+/* Dropdown */
+.soundtube-sc-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 150px;
+  background: #1e1e24;
+  border: 1px solid #333;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  padding: 4px;
+  z-index: 99999;
+}
+
+.soundtube-sc-menu.show {
+  display: block;
+}
+
+.soundtube-sc-menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  color: #ccc;
+  font-size: 11px;
+  cursor: pointer;
+  border-radius: 3px;
+  text-align: left;
+}
+
+.soundtube-sc-menu-item:hover {
+  background: #ff5500;
+  color: #fff;
+}

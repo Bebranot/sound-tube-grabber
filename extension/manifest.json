@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "SoundTube Grabber",
+  "version": "1.0.0",
+  "description": "Ультимативный загрузчик аудио и видео с YouTube и SoundCloud с нативной склейкой через Companion.",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "soundtube@grabber.local",
+      "strict_min_version": "109.0"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "tabs",
+    "activeTab",
+    "notifications"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.soundcloud.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "scripts/background.js"
+    ]
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png",
+      "128": "icons/icon-128.png"
+    },
+    "default_title": "SoundTube Grabber"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": [
+        "scripts/content_youtube.js"
+      ],
+      "css": [
+        "scripts/content_youtube.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.soundcloud.com/*"
+      ],
+      "js": [
+        "scripts/content_soundcloud.js"
+      ],
+      "css": [
+        "scripts/content_soundcloud.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

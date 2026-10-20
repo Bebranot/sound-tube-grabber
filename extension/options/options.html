@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoundTube Grabber — Настройки</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="settings-container">
+    <header class="settings-header">
+      <div class="header-branding">
+        <img src="../icons/icon-48.png" alt="SoundTube Logo" class="header-logo">
+        <div>
+          <h1>SoundTube Grabber</h1>
+          <p class="subtitle">Конфигурация плагина и параметры нативного загрузчика</p>
+        </div>
+      </div>
+      <div id="save-status" class="save-status-badge hidden">Сохранено!</div>
+    </header>
+
+    <!-- Companion Status Card -->
+    <section class="card companion-card">
+      <div class="card-header">
+        <h2>Статус Native Companion</h2>
+        <span id="companion-indicator" class="badge badge-warning">Проверка...</span>
+      </div>
+      <div class="companion-details">
+        <div class="detail-row">
+          <span class="detail-label">Движок загрузки:</span>
+          <span id="detail-ytdlp" class="detail-value">yt-dlp (проверка...)</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">FFmpeg конвертер:</span>
+          <span id="detail-ffmpeg" class="detail-value">проверка...</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Папка сохранения по умолчанию:</span>
+          <span id="detail-folder" class="detail-value">~/Downloads/SoundTube</span>
+        </div>
+      </div>
+      <div class="companion-actions">
+        <button id="btn-ping" class="secondary-btn">🔄 Проверить связь</button>
+        <button id="btn-update-ytdlp" class="secondary-btn">⚡ Обновить yt-dlp</button>
+        <button id="btn-open-dir" class="secondary-btn">📂 Открыть папку</button>
+      </div>
+    </section>
+
+    <!-- Main Settings Form -->
+    <form id="settings-form" class="settings-form">
+      <!-- Default Mode & Formats -->
+      <section class="card">
+        <h2>Форматы по умолчанию</h2>
+        <p class="section-desc">Формат, который выбирается при клике по кнопке в интерфейсе YouTube и SoundCloud.</p>
+
+        <div class="form-group">
+          <label for="setting-mode">Основной режим скачивания:</label>
+          <select id="setting-mode" class="select-field">
+            <option value="audio">Только аудио (Музыка в MP3 / FLAC / Opus)</option>
+            <option value="video">Видео + Звук (MP4 / MKV до 4K)</option>
+          </select>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="setting-audio-format">Формат аудио:</label>
+            <select id="setting-audio-format" class="select-field">
+              <option value="mp3">MP3 (Универсальный, совместим со всеми устройствами)</option>
+              <option value="flac">FLAC (Без потерь / Lossless)</option>
+              <option value="m4a">M4A / AAC (Apple Music / iPhone)</option>
+              <option value="opus">Opus (Оригинальное YouTube-качество)</option>
+              <option value="wav">WAV (Студийный несжатый)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="setting-audio-quality">Битрейт аудио:</label>
+            <select id="setting-audio-quality" class="select-field">
+              <option value="320">320 kbps (High Quality)</option>
+              <option value="256">256 kbps (Стандарт)</option>
+              <option value="192">192 kbps (Экономия места)</option>
+              <option value="best">Best (Без пережатия)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="setting-video-quality">Максимальное качество видео:</label>
+            <select id="setting-video-quality" class="select-field">
+              <option value="best">Лучшее доступное (до 4K / 60fps)</option>
+              <option value="1080p">1080p Full HD</option>
+              <option value="720p">720p HD</option>
+              <option value="1440p">1440p 2K QHD</option>
+              <option value="4k">4K 2160p</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="setting-video-format">Контейнер видео:</label>
+            <select id="setting-video-format" class="select-field">
+              <option value="mp4">MP4 (Рекомендуется)</option>
+              <option value="mkv">MKV (Matroska)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Target Directory -->
+      <section class="card">
+        <h2>Путь сохранения файлов</h2>
+        <div class="form-group">
+          <label for="setting-download-dir">Пользовательская папка (оставьте пустым для ~/Downloads/SoundTube):</label>
+          <input type="text" id="setting-download-dir" class="text-field" placeholder="Например: D:\Music\SoundTube">
+        </div>
+      </section>
+
+      <!-- Integration & UI -->
+      <section class="card">
+        <h2>Интеграция в сайты</h2>
+        
+        <label class="checkbox-label">
+          <input type="checkbox" id="setting-inject-yt">
+          <div>
+            <strong>Встраивать кнопку скачивания в YouTube</strong>
+            <p class="checkbox-desc">Кнопка появится под плеером рядом с «Поделиться» и на страницах Shorts.</p>
+          </div>
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="setting-inject-sc">
+          <div>
+            <strong>Встраивать кнопку скачивания в SoundCloud</strong>
+            <p class="checkbox-desc">Кнопка появится в карточках треков и нижней фиксированной панели плеера.</p>
+          </div>
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="setting-notifications">
+          <div>
+            <strong>Всплывающие уведомления Windows</strong>
+            <p class="checkbox-desc">Показывать системное уведомление по завершении загрузки файла.</p>
+          </div>
+        </label>
+      </section>
+
+      <div class="form-footer">
+        <button type="submit" class="primary-btn">💾 Сохранить настройки</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

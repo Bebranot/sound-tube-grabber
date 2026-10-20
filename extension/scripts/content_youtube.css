@@ -1,0 +1,202 @@
+/* SoundTube Grabber - YouTube Content Styles */
+
+.soundtube-yt-btn-container {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  margin-left: 8px;
+  margin-right: 8px;
+  vertical-align: middle;
+  font-family: "Roboto", "Segoe UI", Arial, sans-serif;
+  user-select: none;
+  z-index: 999;
+}
+
+.soundtube-yt-btn-group {
+  display: inline-flex;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.soundtube-yt-btn-group:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 59, 48, 0.4);
+  box-shadow: 0 3px 12px rgba(255, 59, 48, 0.25);
+}
+
+.soundtube-yt-main-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  height: 36px;
+  background: transparent;
+  border: none;
+  color: #f1f1f1;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.15s ease;
+}
+
+.soundtube-yt-main-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.soundtube-yt-icon {
+  width: 18px;
+  height: 18px;
+  fill: #ff3b30;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.soundtube-yt-btn-group:hover .soundtube-yt-icon {
+  transform: translateY(1px);
+}
+
+.soundtube-yt-arrow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ccc;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.soundtube-yt-arrow-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.soundtube-yt-arrow-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  transition: transform 0.2s ease;
+}
+
+.soundtube-yt-arrow-btn.active svg {
+  transform: rotate(180deg);
+}
+
+/* Dropdown Menu */
+.soundtube-yt-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 200px;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7);
+  padding: 6px;
+  z-index: 10000;
+  animation: soundtube-pop 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.soundtube-yt-dropdown.show {
+  display: block;
+}
+
+@keyframes soundtube-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.soundtube-dropdown-header {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #888;
+  padding: 6px 10px 2px;
+}
+
+.soundtube-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: #e4e4e7;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.soundtube-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.soundtube-badge-audio {
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(255, 107, 0, 0.2);
+  color: #ff8c42;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.soundtube-badge-video {
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(255, 59, 48, 0.2);
+  color: #ff5247;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+/* Progress and status state */
+.soundtube-yt-btn-group.loading {
+  background: rgba(255, 59, 48, 0.2);
+  border-color: rgba(255, 59, 48, 0.5);
+}
+
+.soundtube-yt-btn-group.success {
+  background: rgba(52, 199, 89, 0.2);
+  border-color: rgba(52, 199, 89, 0.6);
+}
+
+.soundtube-yt-btn-group.error {
+  background: rgba(255, 69, 58, 0.3);
+  border-color: rgba(255, 69, 58, 0.7);
+}
+
+.soundtube-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #ff3b30;
+  border-radius: 50%;
+  animation: soundtube-spin 0.7s linear infinite;
+}
+
+@keyframes soundtube-spin {
+  to { transform: rotate(360deg); }
+}
