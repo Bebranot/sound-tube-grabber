@@ -44,20 +44,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.warn("Could not read settings:", e);
   }
 
-  // Check Companion Status
-  async function checkCompanion() {
-    companionCard.className = "status-card disconnected";
-    companionText.textContent = "Связь с Companion...";
+  // Render Companion Status in UI (Without triggering network loop)
+  function renderCompanionStatus(status) {
+    if (status && status.connected) {
+      companionCard.className = "status-card connected";
+      companionText.textContent = `Companion: OK (yt-dlp v${status.ytdlp_version})`;
+    } else {
+      companionCard.className = "status-card disconnected";
+      companionText.textContent = "Companion не найден. Запустите install_host.bat";
+    }
+  }
 
+  // Check Companion Status (one-shot check)
+  async function checkCompanion() {
+    companionText.textContent = "Связь с Companion...";
     try {
       const status = await browser.runtime.sendMessage({ action: "PING" });
-      if (status && status.connected) {
-        companionCard.className = "status-card connected";
-        companionText.textContent = `Companion: OK (yt-dlp v${status.ytdlp_version})`;
-      } else {
-        companionCard.className = "status-card disconnected";
-        companionText.textContent = "Companion не найден. Запустите install_host.bat";
-      }
+      renderCompanionStatus(status);
     } catch (err) {
       companionCard.className = "status-card disconnected";
       companionText.textContent = "Ошибка связи с Native Companion";
@@ -115,6 +118,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.error("Tab query failed:", e);
   }
 
+  function cleanUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.hostname.includes("youtube.com") && u.pathname === "/watch") {
+        const v = u.searchParams.get("v");
+        if (v) return `https://www.youtube.com/watch?v=${v}`;
+      }
+      return rawUrl;
+    } catch {
+      return rawUrl;
+    }
+  }
+
   function inspectActiveTab(tab) {
     const url = tab.url || "";
     if (url.includes("youtube.com/watch") || url.includes("youtube.com/shorts")) {
@@ -126,7 +142,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       mediaBadge.textContent = "YT";
       mediaBadge.style.backgroundColor = "#ff0000";
 
-      // Extract video thumbnail
       let videoId = null;
       try {
         const u = new URL(url);
@@ -156,7 +171,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   downloadBtn.addEventListener("click", async () => {
     let targetUrl = manualUrlInput.value.trim();
     if (!targetUrl && currentTab && (currentTab.url.includes("youtube.com") || currentTab.url.includes("soundcloud.com"))) {
-      targetUrl = currentTab.url;
+      targetUrl = cleanUrl(currentTab.url);
     }
 
     if (!targetUrl) {
@@ -171,7 +186,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const res = await browser.runtime.sendMessage({
         action: "START_DOWNLOAD",
         params: {
-          url: targetUrl,
+          url: cleanUrl(targetUrl),
           mode: currentMode,
           format: currentMode === "audio" ? audioFormatSelect.value : (userSettings.videoFormat || "mp4"),
           audio_quality: userSettings.audioQuality || "320",
@@ -201,7 +216,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   function renderDownloads(list) {
     if (!list || list.length === 0) {
       emptyDownloadsHint.style.display = "block";
-      // Clear other items
       const items = downloadsList.querySelectorAll(".download-item");
       items.forEach((i) => i.remove());
       return;
@@ -240,12 +254,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  // Handle broadcasts from background without infinite loop
   browser.runtime.onMessage.addListener((msg) => {
     if (msg.type === "DOWNLOAD_UPDATE" || msg.type === "DOWNLOAD_REMOVED") {
       refreshDownloads();
     }
     if (msg.type === "COMPANION_STATUS_CHANGED") {
-      checkCompanion();
+      // Directly render the status - DO NOT call checkCompanion to avoid loop!
+      renderCompanionStatus(msg.status);
     }
   });
 

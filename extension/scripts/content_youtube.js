@@ -69,6 +69,19 @@
     }
   }
 
+  function cleanUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      if (u.hostname.includes("youtube.com") && u.pathname === "/watch") {
+        const v = u.searchParams.get("v");
+        if (v) return `https://www.youtube.com/watch?v=${v}`;
+      }
+      return rawUrl;
+    } catch {
+      return rawUrl;
+    }
+  }
+
   function createButton() {
     if (document.getElementById("soundtube-yt-btn")) {
       return document.getElementById("soundtube-yt-btn");
@@ -136,7 +149,7 @@
     mainBtn.addEventListener("click", () => {
       // Trigger default download based on user preferences
       startDownload({
-        url: window.location.href,
+        url: cleanUrl(window.location.href),
         mode: userSettings?.mode || "audio",
         format: userSettings?.mode === "video" ? (userSettings?.videoFormat || "mp4") : (userSettings?.audioFormat || "mp3"),
         audio_quality: userSettings?.audioQuality || "320",
@@ -167,7 +180,7 @@
         const videoQuality = item.dataset.videoQuality;
 
         startDownload({
-          url: window.location.href,
+          url: cleanUrl(window.location.href),
           mode: mode,
           format: format,
           audio_quality: quality,

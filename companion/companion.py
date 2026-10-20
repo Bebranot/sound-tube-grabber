@@ -14,9 +14,10 @@ import logging
 import traceback
 import subprocess
 from pathlib import Path
+from urllib.parse import urlparse, parse_qs, urlencode
 from typing import Dict, Any, Optional
 
-# Setup file logging only - stdout is strictly reserved for Native Messaging framed protocol
+# Setup file logging - stdout must NEVER be touched directly by anything except native messaging
 LOG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SoundTubeGrabber"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = LOG_DIR / "companion.log"
@@ -28,6 +29,21 @@ logging.basicConfig(
     encoding="utf-8"
 )
 
+# STDOUT ISOLATION (Critical for Windows Native Messaging):
+# Duplicate stdout file descriptor for private framed communication,
+# then redirect file descriptor 1 to NUL so subprocesses (ffmpeg, etc.) cannot corrupt the pipe.
+if sys.platform == "win32":
+    import msvcrt
+    msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
+    msvcrt.setmode(sys.stdout.fileno(), os.O_BINARY)
+
+native_out_fd = os.dup(sys.stdout.fileno())
+native_out = os.fdopen(native_out_fd, "wb", buffering=0)
+
+devnull_fd = os.open(os.devnull, os.O_WRONLY)
+os.dup2(devnull_fd, 1)
+os.close(devnull_fd)
+
 # Attempt to import yt_dlp
 try:
     import yt_dlp
@@ -37,6 +53,35 @@ except ImportError:
     YTDLP_AVAILABLE = False
     YTDLP_VERSION = "not installed"
     logging.warning("yt-dlp is not installed in the current Python environment.")
+
+
+class YtDlpFileLogger:
+    """Redirect all internal yt-dlp logs into companion.log."""
+    def debug(self, msg):
+        logging.debug(f"[yt-dlp] {msg}")
+
+    def info(self, msg):
+        logging.info(f"[yt-dlp] {msg}")
+
+    def warning(self, msg):
+        logging.warning(f"[yt-dlp] {msg}")
+
+    def error(self, msg):
+        logging.error(f"[yt-dlp] {msg}")
+
+
+def clean_url(raw_url: str) -> str:
+    """Strip playlist and mix parameters from single video URLs."""
+    try:
+        parsed = urlparse(raw_url)
+        if "youtube.com" in parsed.netloc and parsed.path == "/watch":
+            qs = parse_qs(parsed.query)
+            video_id = qs.get("v", [None])[0]
+            if video_id:
+                return f"https://www.youtube.com/watch?v={video_id}"
+        return raw_url
+    except Exception:
+        return raw_url
 
 
 def get_default_download_dir() -> Path:
@@ -81,15 +126,15 @@ class NativeMessagingHost:
         return json.loads(raw_msg.decode("utf-8"))
 
     def send_message(self, message: Dict[str, Any]) -> None:
-        """Send message back to browser with 4-byte length prefix."""
+        """Send message back to browser with 4-byte length prefix through isolated descriptor."""
         with self.lock:
             try:
                 encoded = json.dumps(message, ensure_ascii=False).encode("utf-8")
                 length = len(encoded)
                 header = struct.pack("@I", length)
-                sys.stdout.buffer.write(header)
-                sys.stdout.buffer.write(encoded)
-                sys.stdout.buffer.flush()
+                native_out.write(header)
+                native_out.write(encoded)
+                native_out.flush()
             except Exception as e:
                 logging.error(f"Failed to send message: {e}")
 
@@ -98,16 +143,18 @@ class NativeMessagingHost:
         self.send_message({
             "type": "pong",
             "reply_to": msg_id,
-            "version": "1.0.0",
+            "version": "1.0.1",
             "ytdlp_available": YTDLP_AVAILABLE,
             "ytdlp_version": YTDLP_VERSION,
             "ffmpeg_available": check_ffmpeg(),
             "default_download_dir": str(get_default_download_dir()),
+            "log_file": str(LOG_FILE),
             "status": "ready"
         })
 
     def handle_get_info(self, url: str, msg_id: Optional[str] = None) -> None:
         """Fetch video/audio metadata without downloading."""
+        clean = clean_url(url)
         def worker():
             try:
                 ydl_opts = {
@@ -115,9 +162,11 @@ class NativeMessagingHost:
                     "no_warnings": True,
                     "skip_download": True,
                     "extract_flat": False,
+                    "noplaylist": True,
+                    "logger": YtDlpFileLogger()
                 }
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(url, download=False)
+                    info = ydl.extract_info(clean, download=False)
 
                 formats_summary = []
                 if "formats" in info:
@@ -147,7 +196,7 @@ class NativeMessagingHost:
                     }
                 })
             except Exception as err:
-                logging.error(f"Error fetching info for {url}: {err}\n{traceback.format_exc()}")
+                logging.error(f"Error fetching info for {clean}: {err}\n{traceback.format_exc()}")
                 self.send_message({
                     "type": "info_result",
                     "reply_to": msg_id,
@@ -160,8 +209,9 @@ class NativeMessagingHost:
     def handle_download(self, req: Dict[str, Any]) -> None:
         """Initiate video or audio download in background thread."""
         download_id = req.get("download_id", os.urandom(6).hex())
-        url = req.get("url")
-        mode = req.get("mode", "audio")  # "audio" or "video"
+        raw_url = req.get("url")
+        url = clean_url(raw_url)
+        mode = req.get("mode", "audio")
         fmt = req.get("format", "mp3" if mode == "audio" else "best")
         audio_quality = req.get("audio_quality", "320")
         video_quality = req.get("video_quality", "best")
@@ -207,10 +257,11 @@ class NativeMessagingHost:
                 "no_warnings": True,
                 "nocheckcertificate": True,
                 "restrictfilenames": False,
+                "noplaylist": True,
+                "logger": YtDlpFileLogger()
             }
 
             if mode == "audio":
-                # Audio extraction
                 ydl_opts["format"] = "bestaudio/best"
                 postprocessors = [{
                     "key": "FFmpegExtractAudio",
@@ -220,7 +271,6 @@ class NativeMessagingHost:
                 postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
                 ydl_opts["postprocessors"] = postprocessors
             else:
-                # Video extraction
                 if video_quality == "1080p":
                     ydl_opts["format"] = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
                 elif video_quality == "720p":
@@ -232,7 +282,6 @@ class NativeMessagingHost:
                 else:
                     ydl_opts["format"] = "bestvideo+bestaudio/best"
 
-                # Container preference
                 if fmt in ["mp4", "mkv"]:
                     ydl_opts["merge_output_format"] = fmt
                 else:
@@ -251,7 +300,6 @@ class NativeMessagingHost:
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(url, download=True)
                     filename = ydl.prepare_filename(info)
-                    # If converted, extension might change
                     if mode == "audio":
                         base, _ = os.path.splitext(filename)
                         filename = f"{base}.{fmt}"
@@ -292,6 +340,15 @@ class NativeMessagingHost:
             self.send_message({"type": "folder_opened", "path": str(folder), "success": True})
         except Exception as e:
             self.send_message({"type": "folder_opened", "success": False, "error": str(e)})
+
+    def handle_open_log(self) -> None:
+        """Open companion.log in Notepad."""
+        try:
+            if os.name == "nt":
+                os.startfile(str(LOG_FILE))
+            self.send_message({"type": "log_opened", "path": str(LOG_FILE), "success": True})
+        except Exception as e:
+            self.send_message({"type": "log_opened", "success": False, "error": str(e)})
 
     def handle_update_ytdlp(self) -> None:
         """Update yt-dlp package via pip."""
@@ -339,6 +396,8 @@ class NativeMessagingHost:
                     self.handle_download(msg)
                 elif action == "open_folder":
                     self.handle_open_folder(msg.get("path"))
+                elif action == "open_log":
+                    self.handle_open_log()
                 elif action == "update_ytdlp":
                     self.handle_update_ytdlp()
                 else:

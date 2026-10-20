@@ -23,6 +23,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnPing = document.getElementById("btn-ping");
   const btnUpdate = document.getElementById("btn-update-ytdlp");
   const btnOpenDir = document.getElementById("btn-open-dir");
+  const btnOpenLog = document.getElementById("btn-open-log");
 
   // 1. Load Current Settings
   async function loadSettings() {
@@ -118,6 +119,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   btnOpenDir.addEventListener("click", () => {
     browser.runtime.sendMessage({ action: "OPEN_FOLDER", path: downloadDirInput.value.trim() });
+  });
+
+  btnOpenLog.addEventListener("click", () => {
+    browser.runtime.sendMessage({ action: "OPEN_LOG" });
   });
 
   await loadSettings();

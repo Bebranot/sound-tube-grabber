@@ -274,6 +274,15 @@ browser.runtime.onMessage.addListener((req, sender, sendResponse) => {
     return Promise.resolve({ success: true });
   }
 
+  if (action === "OPEN_LOG") {
+    try {
+      sendToCompanion({ action: "open_log" });
+    } catch (e) {
+      console.error("Open log failed:", e);
+    }
+    return Promise.resolve({ success: true });
+  }
+
   if (action === "UPDATE_YTDLP") {
     sendToCompanion({ action: "update_ytdlp" });
     return Promise.resolve({ success: true });
