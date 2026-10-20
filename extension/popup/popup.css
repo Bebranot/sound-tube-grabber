@@ -331,6 +331,92 @@ body {
   transform: translateY(0);
 }
 
+/* Hotkey Tip */
+.hotkey-tip {
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: -4px;
+}
+
+.hotkey-tip kbd {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: inherit;
+  color: var(--text-sub);
+}
+
+/* History Section */
+.history-section {
+  border-top: 1px solid var(--border-color);
+  padding-top: 10px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 130px;
+  overflow-y: auto;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+}
+
+.history-item-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  max-width: 260px;
+}
+
+.history-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-main);
+}
+
+.history-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(255, 107, 0, 0.18);
+  color: var(--accent-orange);
+  padding: 1px 4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.history-item-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent-blue);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  transition: background 0.15s;
+}
+
+.history-item-btn:hover {
+  background: var(--bg-hover);
+}
+
+.text-link-btn.danger {
+  color: var(--accent-red);
+}
+
 /* Downloads Section */
 .downloads-section {
   border-top: 1px solid var(--border-color);

@@ -11,9 +11,10 @@
     <div class="logo">
       <img src="../icons/icon-48.png" alt="SoundTube" class="logo-icon">
       <span class="logo-title">SoundTube</span>
-      <span class="version-tag">v1.0</span>
+      <span class="version-tag">v1.1</span>
     </div>
     <div class="header-actions">
+      <button id="open-log-btn" class="icon-btn" title="Логи companion.log">📋</button>
       <button id="open-options-btn" class="icon-btn" title="Настройки">⚙️</button>
     </div>
   </header>
@@ -25,8 +26,8 @@
     <button id="recheck-companion-btn" class="status-action-btn">Проверить</button>
   </div>
 
-  <!-- Active Media Card -->
   <main class="content">
+    <!-- Active Media Card -->
     <div id="media-card" class="media-card hidden">
       <div class="media-thumbnail-container">
         <img id="media-thumb" src="" alt="Thumbnail" class="media-thumb">
@@ -60,7 +61,7 @@
       <div id="audio-controls" class="control-group">
         <label for="audio-format-select" class="control-label">Формат звука</label>
         <select id="audio-format-select" class="select-input">
-          <option value="mp3" selected>MP3 (320 kbps High Quality)</option>
+          <option value="mp3" selected>MP3 (320 kbps + ID3 обложка)</option>
           <option value="flac">FLAC (Lossless / Без потерь)</option>
           <option value="m4a">M4A / AAC (Apple Compatible)</option>
           <option value="opus">Opus (Оригинальный поток)</option>
@@ -84,10 +85,11 @@
     <!-- Download Trigger Button -->
     <button id="download-action-btn" class="primary-btn">
       <span class="btn-icon">⬇</span>
-      <span id="download-btn-text">Скачать в MP3</span>
+      <span id="download-btn-text">Скачать звук (MP3)</span>
     </button>
+    <div class="hotkey-tip">Быстрая клавиша: <kbd>Alt+Shift+D</kbd></div>
 
-    <!-- Active Downloads Progress Section -->
+    <!-- Active Downloads Section -->
     <section class="downloads-section">
       <div class="section-header">
         <span>Загрузки в процессе</span>
@@ -95,6 +97,17 @@
       </div>
       <div id="downloads-list" class="downloads-list">
         <div class="empty-downloads" id="empty-downloads-hint">Нет активных загрузок</div>
+      </div>
+    </section>
+
+    <!-- Recent History Section -->
+    <section class="history-section">
+      <div class="section-header">
+        <span>Недавно скачано</span>
+        <button id="clear-history-btn" class="text-link-btn danger">Очистить</button>
+      </div>
+      <div id="history-list" class="history-list">
+        <div class="empty-downloads" id="empty-history-hint">История пуста</div>
       </div>
     </section>
   </main>

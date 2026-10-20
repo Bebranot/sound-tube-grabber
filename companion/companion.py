@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """
 SoundTube Grabber - Native Messaging Companion Host for Mozilla Firefox
-Handles yt-dlp downloading, stream muxing via ffmpeg, format inspection, and progress reporting.
-Optimized for high-speed concurrent fragment fetching, multithreaded transcoding, and IPC throttling.
+Handles yt-dlp downloading, stream muxing via ffmpeg, format inspection, progress reporting,
+ID3 cover embedding, SponsorBlock clipping, and Explorer file highlighting.
 """
 
 import sys
@@ -32,8 +32,6 @@ logging.basicConfig(
 )
 
 # STDOUT ISOLATION (Critical for Windows Native Messaging):
-# Duplicate stdout file descriptor for private framed communication,
-# then redirect file descriptor 1 to NUL so subprocesses (ffmpeg, etc.) cannot corrupt the pipe.
 if sys.platform == "win32":
     import msvcrt
     msvcrt.setmode(sys.stdin.fileno(), os.O_BINARY)
@@ -109,21 +107,18 @@ def check_ffmpeg() -> bool:
 
 def get_base_ydl_opts() -> Dict[str, Any]:
     """Base high-performance options shared across all operations."""
-    opts = {
+    return {
         "quiet": True,
         "no_warnings": True,
         "nocheckcertificate": True,
         "restrictfilenames": False,
         "noplaylist": True,
         "logger": YtDlpFileLogger(),
-        # Performance booster: Use local Node.js for zero-latency n-challenge solving
         "js_runtimes": {"node": {}},
-        # High speed socket and buffer configs
         "buffersize": 65536,
-        "http_chunk_size": 10485760,  # 10MB chunks force CDN max throughput
-        "concurrent_fragment_downloads": 5,  # 5 parallel threads for DASH/HLS
+        "http_chunk_size": 10485760,
+        "concurrent_fragment_downloads": 5,
     }
-    return opts
 
 
 class NativeMessagingHost:
@@ -164,7 +159,7 @@ class NativeMessagingHost:
         self.send_message({
             "type": "pong",
             "reply_to": msg_id,
-            "version": "1.0.2",
+            "version": "1.1.0",
             "ytdlp_available": YTDLP_AVAILABLE,
             "ytdlp_version": YTDLP_VERSION,
             "ffmpeg_available": check_ffmpeg(),
@@ -233,11 +228,14 @@ class NativeMessagingHost:
         audio_quality = req.get("audio_quality", "320")
         video_quality = req.get("video_quality", "best")
         custom_dir = req.get("download_dir")
+        embed_thumbnail = req.get("embed_thumbnail", True)
+        embed_metadata = req.get("embed_metadata", True)
+        sponsorblock = req.get("sponsorblock", False)
+        filename_pattern = req.get("filename_template", "%(title)s.%(ext)s")
 
         out_dir = Path(custom_dir) if custom_dir and os.path.isdir(custom_dir) else get_default_download_dir()
-        out_template = str(out_dir / "%(title)s.%(ext)s")
+        out_template = str(out_dir / filename_pattern)
 
-        # Throttled progress reporting to avoid IPC message spamming
         last_progress_time = 0.0
 
         def progress_hook(d):
@@ -246,7 +244,6 @@ class NativeMessagingHost:
             status = d.get("status")
 
             if status == "downloading":
-                # Send at most once every 120ms or on 100%
                 if (now - last_progress_time) < 0.12:
                     return
                 last_progress_time = now
@@ -277,26 +274,38 @@ class NativeMessagingHost:
                 })
 
         def worker():
-            logging.info(f"Starting optimized download {download_id}: mode={mode}, fmt={fmt}, url={url}")
+            logging.info(f"Starting download {download_id}: mode={mode}, fmt={fmt}, url={url}, thumb={embed_thumbnail}, sponsor={sponsorblock}")
             ydl_opts = get_base_ydl_opts()
             ydl_opts["outtmpl"] = out_template
             ydl_opts["progress_hooks"] = [progress_hook]
 
-            # Multithreaded FFmpeg postprocessor args
             ydl_opts["postprocessor_args"] = {
                 "FFmpegExtractAudio": ["-threads", "0"],
                 "FFmpegMerger": ["-threads", "0"]
             }
 
+            # Optional SponsorBlock integration (removes sponsor & filler segments)
+            if sponsorblock:
+                ydl_opts["sponsorblock_remove"] = ["sponsor", "music_offtopic"]
+
+            # Cover Art Thumbnail embedding
+            if embed_thumbnail:
+                ydl_opts["writethumbnail"] = True
+
+            postprocessors = []
+
             if mode == "audio":
                 ydl_opts["format"] = "bestaudio/best"
-                postprocessors = [{
+                postprocessors.append({
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": fmt if fmt in ["mp3", "m4a", "opus", "flac", "wav"] else "mp3",
                     "preferredquality": audio_quality if audio_quality != "best" else "0"
-                }]
-                postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
-                ydl_opts["postprocessors"] = postprocessors
+                })
+                if embed_thumbnail:
+                    postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+                    postprocessors.append({"key": "EmbedThumbnail"})
+                if embed_metadata:
+                    postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
             else:
                 if video_quality == "1080p":
                     ydl_opts["format"] = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
@@ -313,6 +322,14 @@ class NativeMessagingHost:
                     ydl_opts["merge_output_format"] = fmt
                 else:
                     ydl_opts["merge_output_format"] = "mp4"
+
+                if embed_thumbnail:
+                    postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+                    postprocessors.append({"key": "EmbedThumbnail"})
+                if embed_metadata:
+                    postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
+
+            ydl_opts["postprocessors"] = postprocessors
 
             try:
                 self.send_message({
@@ -337,6 +354,8 @@ class NativeMessagingHost:
                     "success": True,
                     "title": info.get("title", "Unknown"),
                     "filename": filename,
+                    "mode": mode,
+                    "format": fmt,
                     "target_dir": str(out_dir)
                 })
                 logging.info(f"Download {download_id} finished successfully: {filename}")
@@ -367,6 +386,19 @@ class NativeMessagingHost:
             self.send_message({"type": "folder_opened", "path": str(folder), "success": True})
         except Exception as e:
             self.send_message({"type": "folder_opened", "success": False, "error": str(e)})
+
+    def handle_show_in_folder(self, file_path: str) -> None:
+        """Highlight exact file in Windows Explorer."""
+        try:
+            if os.name == "nt" and os.path.exists(file_path):
+                subprocess.run(["explorer.exe", f"/select,{file_path}"])
+                self.send_message({"type": "file_highlighted", "path": file_path, "success": True})
+            elif os.path.exists(file_path):
+                self.handle_open_folder(str(Path(file_path).parent))
+            else:
+                self.send_message({"type": "file_highlighted", "success": False, "error": "File does not exist"})
+        except Exception as e:
+            self.send_message({"type": "file_highlighted", "success": False, "error": str(e)})
 
     def handle_open_log(self) -> None:
         """Open companion.log in Notepad."""
@@ -423,6 +455,8 @@ class NativeMessagingHost:
                     self.handle_download(msg)
                 elif action == "open_folder":
                     self.handle_open_folder(msg.get("path"))
+                elif action == "show_in_folder":
+                    self.handle_show_in_folder(msg.get("file_path", ""))
                 elif action == "open_log":
                     self.handle_open_log()
                 elif action == "update_ytdlp":

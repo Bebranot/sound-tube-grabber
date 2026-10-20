@@ -19,8 +19,17 @@
     "storage",
     "tabs",
     "activeTab",
-    "notifications"
+    "notifications",
+    "menus"
   ],
+  "commands": {
+    "quick_download": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Быстро скачать текущий трек или видео"
+    }
+  },
   "host_permissions": [
     "*://*.youtube.com/*",
     "*://*.soundcloud.com/*"

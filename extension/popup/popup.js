@@ -2,13 +2,14 @@
 
 document.addEventListener("DOMContentLoaded", async () => {
   let currentTab = null;
-  let currentMode = "audio"; // "audio" or "video"
+  let currentMode = "audio";
   let userSettings = {};
 
   const companionCard = document.getElementById("companion-status-card");
   const companionText = document.getElementById("companion-status-text");
   const recheckBtn = document.getElementById("recheck-companion-btn");
   const optionsBtn = document.getElementById("open-options-btn");
+  const openLogBtn = document.getElementById("open-log-btn");
 
   const mediaCard = document.getElementById("media-card");
   const noMediaCard = document.getElementById("no-media-placeholder");
@@ -31,6 +32,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   const emptyDownloadsHint = document.getElementById("empty-downloads-hint");
   const openFolderBtn = document.getElementById("open-folder-btn");
 
+  const historyList = document.getElementById("history-list");
+  const emptyHistoryHint = document.getElementById("empty-history-hint");
+  const clearHistoryBtn = document.getElementById("clear-history-btn");
+
   // Load user settings
   try {
     userSettings = await browser.runtime.sendMessage({ action: "GET_SETTINGS" });
@@ -44,7 +49,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.warn("Could not read settings:", e);
   }
 
-  // Render Companion Status in UI (Without triggering network loop)
+  // Render Companion Status in UI
   function renderCompanionStatus(status) {
     if (status && status.connected) {
       companionCard.className = "status-card connected";
@@ -55,7 +60,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  // Check Companion Status (one-shot check)
+  // Check Companion Status
   async function checkCompanion() {
     companionText.textContent = "Связь с Companion...";
     try {
@@ -254,22 +259,87 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  // Handle broadcasts from background without infinite loop
+  // History List Sync
+  async function refreshHistory() {
+    try {
+      const history = await browser.runtime.sendMessage({ action: "GET_HISTORY" });
+      renderHistory(history || []);
+    } catch (e) {}
+  }
+
+  function renderHistory(history) {
+    if (!history || history.length === 0) {
+      emptyHistoryHint.style.display = "block";
+      const items = historyList.querySelectorAll(".history-item");
+      items.forEach((i) => i.remove());
+      return;
+    }
+
+    emptyHistoryHint.style.display = "none";
+    const existing = historyList.querySelectorAll(".history-item");
+    existing.forEach((i) => i.remove());
+
+    history.forEach((h) => {
+      const div = document.createElement("div");
+      div.className = "history-item";
+
+      const left = document.createElement("div");
+      left.className = "history-item-left";
+
+      const badge = document.createElement("span");
+      badge.className = "history-badge";
+      badge.textContent = h.format || "MP3";
+
+      const title = document.createElement("span");
+      title.className = "history-title";
+      title.textContent = h.title || "Трек";
+      title.title = h.title || "";
+
+      left.appendChild(badge);
+      left.appendChild(title);
+
+      const btn = document.createElement("button");
+      btn.className = "history-item-btn";
+      btn.innerHTML = "📂";
+      btn.title = "Показать файл в проводнике Windows";
+      btn.addEventListener("click", () => {
+        browser.runtime.sendMessage({ action: "SHOW_IN_FOLDER", filePath: h.filename });
+      });
+
+      div.appendChild(left);
+      div.appendChild(btn);
+      historyList.appendChild(div);
+    });
+  }
+
+  clearHistoryBtn.addEventListener("click", async () => {
+    await browser.runtime.sendMessage({ action: "CLEAR_HISTORY" });
+    refreshHistory();
+  });
+
+  // Handle broadcasts from background
   browser.runtime.onMessage.addListener((msg) => {
     if (msg.type === "DOWNLOAD_UPDATE" || msg.type === "DOWNLOAD_REMOVED") {
       refreshDownloads();
     }
+    if (msg.type === "HISTORY_UPDATED") {
+      refreshHistory();
+    }
     if (msg.type === "COMPANION_STATUS_CHANGED") {
-      // Directly render the status - DO NOT call checkCompanion to avoid loop!
       renderCompanionStatus(msg.status);
     }
   });
 
   refreshDownloads();
+  refreshHistory();
 
   // Footer Actions
   openFolderBtn.addEventListener("click", () => {
     browser.runtime.sendMessage({ action: "OPEN_FOLDER" });
+  });
+
+  openLogBtn.addEventListener("click", () => {
+    browser.runtime.sendMessage({ action: "OPEN_LOG" });
   });
 
   optionsBtn.addEventListener("click", () => {

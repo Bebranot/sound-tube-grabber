@@ -11,6 +11,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   const videoQualitySelect = document.getElementById("setting-video-quality");
   const videoFormatSelect = document.getElementById("setting-video-format");
   const downloadDirInput = document.getElementById("setting-download-dir");
+  const filenameTemplateSelect = document.getElementById("setting-filename-template");
+
+  // Enhancements
+  const embedThumbnailCheckbox = document.getElementById("setting-embed-thumbnail");
+  const embedMetadataCheckbox = document.getElementById("setting-embed-metadata");
+  const sponsorBlockCheckbox = document.getElementById("setting-sponsorblock");
+
+  // Toggles
   const injectYtCheckbox = document.getElementById("setting-inject-yt");
   const injectScCheckbox = document.getElementById("setting-inject-sc");
   const notificationsCheckbox = document.getElementById("setting-notifications");
@@ -36,6 +44,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         videoQualitySelect.value = s.videoQuality || "best";
         videoFormatSelect.value = s.videoFormat || "mp4";
         downloadDirInput.value = s.downloadDir || "";
+        filenameTemplateSelect.value = s.filenameTemplate || "%(title)s.%(ext)s";
+
+        embedThumbnailCheckbox.checked = s.embedThumbnail !== false;
+        embedMetadataCheckbox.checked = s.embedMetadata !== false;
+        sponsorBlockCheckbox.checked = Boolean(s.sponsorBlock);
+
         injectYtCheckbox.checked = s.injectYouTube !== false;
         injectScCheckbox.checked = s.injectSoundCloud !== false;
         notificationsCheckbox.checked = s.notifications !== false;
@@ -81,6 +95,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       videoQuality: videoQualitySelect.value,
       videoFormat: videoFormatSelect.value,
       downloadDir: downloadDirInput.value.trim(),
+      filenameTemplate: filenameTemplateSelect.value,
+      embedThumbnail: embedThumbnailCheckbox.checked,
+      embedMetadata: embedMetadataCheckbox.checked,
+      sponsorBlock: sponsorBlockCheckbox.checked,
       injectYouTube: injectYtCheckbox.checked,
       injectSoundCloud: injectScCheckbox.checked,
       notifications: notificationsCheckbox.checked

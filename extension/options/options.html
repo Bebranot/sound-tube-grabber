@@ -13,7 +13,7 @@
         <img src="../icons/icon-48.png" alt="SoundTube Logo" class="header-logo">
         <div>
           <h1>SoundTube Grabber</h1>
-          <p class="subtitle">Конфигурация плагина и параметры нативного загрузчика</p>
+          <p class="subtitle">Конфигурация плагина, тегов и параметров Companion</p>
         </div>
       </div>
       <div id="save-status" class="save-status-badge hidden">Сохранено!</div>
@@ -107,10 +107,48 @@
         </div>
       </section>
 
-      <!-- Target Directory -->
+      <!-- Media Enhancements (Tags, Thumbnails, SponsorBlock) -->
       <section class="card">
-        <h2>Путь сохранения файлов</h2>
+        <h2>Оформление файлов и SponsorBlock</h2>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="setting-embed-thumbnail">
+          <div>
+            <strong>Вшивать квадратную обложку в аудиофайлы</strong>
+            <p class="checkbox-desc">Конвертирует превью ролика в обложку альбома внутри тегов MP3 / M4A / FLAC для плееров авто, телефонов и AIMP.</p>
+          </div>
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="setting-embed-metadata">
+          <div>
+            <strong>Вшивать ID3-теги исполнителя и названия</strong>
+            <p class="checkbox-desc">Записывает правильные метаданные (Artist, Title, Album) в скачанный файл.</p>
+          </div>
+        </label>
+
+        <label class="checkbox-label">
+          <input type="checkbox" id="setting-sponsorblock">
+          <div>
+            <strong>SponsorBlock: вырезать болтовню в клипах</strong>
+            <p class="checkbox-desc">Автоматически срезает интро, спонсорские вставки и нерелевантные куски разговоров в начале и конце музыкальных видео.</p>
+          </div>
+        </label>
+      </section>
+
+      <!-- Target Directory & Templates -->
+      <section class="card">
+        <h2>Именование и путь сохранения файлов</h2>
+        
         <div class="form-group">
+          <label for="setting-filename-template">Шаблон имени файла:</label>
+          <select id="setting-filename-template" class="select-field">
+            <option value="%(title)s.%(ext)s">Название видео: Название.mp3</option>
+            <option value="%(artist,uploader)s - %(title)s.%(ext)s">Исполнитель - Название: Автор - Трек.mp3</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-top: 8px;">
           <label for="setting-download-dir">Пользовательская папка (оставьте пустым для ~/Downloads/SoundTube):</label>
           <input type="text" id="setting-download-dir" class="text-field" placeholder="Например: D:\Music\SoundTube">
         </div>
@@ -118,7 +156,7 @@
 
       <!-- Integration & UI -->
       <section class="card">
-        <h2>Интеграция в сайты</h2>
+        <h2>Интеграция в сайты и систему</h2>
         
         <label class="checkbox-label">
           <input type="checkbox" id="setting-inject-yt">
