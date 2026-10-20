@@ -1,7 +1,7 @@
 ﻿{
   "name": "sound_tube_companion",
   "description": "SoundTube Grabber Companion Host (yt-dlp + ffmpeg)",
-  "path": "C:\\Users\\BebraYep\\.gemini\\antigravity\\scratch\\sound-tube-grabber\\companion\\companion.bat",
+  "path": "C:\\sound-tube-grabber\\companion\\companion.bat",
   "type": "stdio",
   "allowed_extensions": [
     "soundtube@grabber.local"
