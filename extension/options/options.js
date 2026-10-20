@@ -77,7 +77,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         detailFfmpeg.textContent = res.ffmpeg_available ? "Найден в PATH (OK)" : "Не найден в PATH (нужен для склейки)";
         detailFolder.textContent = res.default_audio_dir || res.default_download_dir || "~/Downloads/SoundTube";
         if (detailFolderVideo) {
-          detailFolderVideo.textContent = res.default_video_dir || "~/Downloads";
+          detailFolderVideo.textContent = res.default_video_dir || "~/Downloads/SoundTube Videos";
         }
       } else {
         indicator.className = "badge badge-danger";

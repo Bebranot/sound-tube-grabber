@@ -92,8 +92,8 @@ def get_default_audio_dir() -> Path:
 
 
 def get_default_video_dir() -> Path:
-    """Return user's default video download directory (Downloads root)."""
-    downloads = Path.home() / "Downloads"
+    """Return user's default video download directory (Downloads/SoundTube Videos)."""
+    downloads = Path.home() / "Downloads" / "SoundTube Videos"
     downloads.mkdir(parents=True, exist_ok=True)
     return downloads
 

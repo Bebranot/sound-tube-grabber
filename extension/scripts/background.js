@@ -10,7 +10,7 @@ const DEFAULT_SETTINGS = {
   videoQuality: "best",        // "best", "1080p", "720p", "1440p", "4k"
   videoFormat: "mp4",          // "mp4", "mkv"
   audioDownloadDir: "",        // custom audio path or empty for default (~/Downloads/SoundTube)
-  videoDownloadDir: "",        // custom video path or empty for default (~/Downloads)
+  videoDownloadDir: "",        // custom video path or empty for default (~/Downloads/SoundTube Videos)
   downloadDir: "",             // backward compatibility fallback
   embedThumbnail: true,        // in-file cover art
   embedMetadata: true,         // ID3 tags (artist, title, etc.)
