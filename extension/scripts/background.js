@@ -99,6 +99,7 @@ async function saveToHistory(item) {
       filename: item.filename,
       mode: item.mode,
       format: item.format,
+      is_playlist: Boolean(item.is_playlist),
       timestamp: Date.now()
     });
     // Keep max 20 items
@@ -155,6 +156,8 @@ function handleCompanionMessage(msg) {
       url: msg.url,
       mode: msg.mode,
       format: msg.format,
+      is_playlist: Boolean(msg.is_playlist),
+      playlist_title: msg.playlist_title || "",
       status: "started",
       percent: 0,
       speed: "...",
@@ -168,6 +171,13 @@ function handleCompanionMessage(msg) {
     dl.percent = msg.percent;
     dl.speed = msg.speed || dl.speed;
     dl.eta = msg.eta || dl.eta;
+    if (msg.is_playlist) {
+      dl.is_playlist = true;
+      dl.playlist_title = msg.playlist_title || dl.playlist_title;
+      dl.playlist_index = msg.playlist_index;
+      dl.playlist_count = msg.playlist_count;
+      dl.item_title = msg.item_title;
+    }
     activeDownloads.set(msg.download_id, dl);
     broadcastMessage({ type: "DOWNLOAD_UPDATE", download: dl });
   } else if (type === "download_complete") {
@@ -176,6 +186,7 @@ function handleCompanionMessage(msg) {
     dl.percent = 100;
     dl.title = msg.title;
     dl.filename = msg.filename;
+    dl.is_playlist = Boolean(msg.is_playlist);
     activeDownloads.set(msg.download_id, dl);
     broadcastMessage({ type: "DOWNLOAD_UPDATE", download: dl });
 
@@ -184,11 +195,18 @@ function handleCompanionMessage(msg) {
 
     getSettings().then((s) => {
       if (s.notifications) {
+        const notifTitle = msg.is_playlist
+          ? "SoundTube: Плейлист загружен"
+          : "SoundTube: Загрузка завершена";
+        const notifMsg = msg.is_playlist
+          ? `Плейлист «${msg.title || "Альбом"}» сохранен в:\n${msg.filename || msg.target_dir}`
+          : `${msg.title || "Файл"}\nСохранено в ${msg.filename || "папку загрузок"}`;
+
         browser.notifications.create({
           type: "basic",
           iconUrl: "icons/icon-96.png",
-          title: "SoundTube: Загрузка завершена",
-          message: `${msg.title || "Файл"}\nСохранено в ${msg.filename || "папку загрузок"}`
+          title: notifTitle,
+          message: notifMsg
         });
       }
     });
@@ -197,6 +215,27 @@ function handleCompanionMessage(msg) {
       activeDownloads.delete(msg.download_id);
       broadcastMessage({ type: "DOWNLOAD_REMOVED", download_id: msg.download_id });
     }, 15000);
+  } else if (type === "download_cancelled") {
+    const dl = activeDownloads.get(msg.download_id) || { id: msg.download_id };
+    dl.status = "cancelled";
+    activeDownloads.set(msg.download_id, dl);
+    broadcastMessage({ type: "DOWNLOAD_UPDATE", download: dl });
+
+    getSettings().then((s) => {
+      if (s.notifications) {
+        browser.notifications.create({
+          type: "basic",
+          iconUrl: "icons/icon-96.png",
+          title: "SoundTube: Загрузка отменена",
+          message: `Скачивание ${msg.title || "файла"} было отменено.`
+        });
+      }
+    });
+
+    setTimeout(() => {
+      activeDownloads.delete(msg.download_id);
+      broadcastMessage({ type: "DOWNLOAD_REMOVED", download_id: msg.download_id });
+    }, 2500);
   } else if (type === "download_error") {
     const dl = activeDownloads.get(msg.download_id) || { id: msg.download_id };
     dl.status = "error";
@@ -216,6 +255,12 @@ function handleCompanionMessage(msg) {
     });
   } else if (type === "update_result") {
     broadcastMessage({ type: "YTDLP_UPDATED", result: msg });
+  } else if (type === "fix_library_result") {
+    const pending = pendingRequests.get(msg.reply_to);
+    if (pending) {
+      pending.resolve(msg);
+      pendingRequests.delete(msg.reply_to);
+    }
   }
 }
 
@@ -257,7 +302,10 @@ async function triggerDownload(params) {
     embed_thumbnail: params.embed_thumbnail !== undefined ? params.embed_thumbnail : settings.embedThumbnail,
     embed_metadata: params.embed_metadata !== undefined ? params.embed_metadata : settings.embedMetadata,
     sponsorblock: params.sponsorblock !== undefined ? params.sponsorblock : settings.sponsorBlock,
-    filename_template: params.filename_template || settings.filenameTemplate
+    filename_template: params.filename_template || settings.filenameTemplate,
+    is_playlist: params.is_playlist !== undefined ? Boolean(params.is_playlist) : undefined,
+    playlist_title: params.playlist_title || "",
+    playlist_items_count: params.playlist_items_count
   };
 
   sendToCompanion(payload);
@@ -270,7 +318,7 @@ function setupContextMenus() {
     browser.menus.removeAll().then(() => {
       browser.menus.create({
         id: "soundtube_dl_audio",
-        title: "🎧 Скачать аудио (MP3/FLAC)",
+        title: "🎧 Скачать трек (Аудио)",
         contexts: ["link", "page"],
         targetUrlPatterns: ["*://*.youtube.com/*", "*://*.soundcloud.com/*"]
       });
@@ -281,6 +329,20 @@ function setupContextMenus() {
         contexts: ["link", "page"],
         targetUrlPatterns: ["*://*.youtube.com/*"]
       });
+
+      browser.menus.create({
+        id: "soundtube_dl_playlist_audio",
+        title: "📑 Скачать весь плейлист (Аудио)",
+        contexts: ["link", "page"],
+        targetUrlPatterns: ["*://*.youtube.com/*", "*://*.soundcloud.com/*"]
+      });
+
+      browser.menus.create({
+        id: "soundtube_dl_playlist_video",
+        title: "📑 Скачать весь плейлист (Видео)",
+        contexts: ["link", "page"],
+        targetUrlPatterns: ["*://*.youtube.com/*"]
+      });
     });
 
     browser.menus.onClicked.addListener((info, tab) => {
@@ -288,9 +350,13 @@ function setupContextMenus() {
       if (!targetUrl) return;
 
       if (info.menuItemId === "soundtube_dl_audio") {
-        triggerDownload({ url: targetUrl, mode: "audio" });
+        triggerDownload({ url: targetUrl, mode: "audio", is_playlist: false });
       } else if (info.menuItemId === "soundtube_dl_video") {
-        triggerDownload({ url: targetUrl, mode: "video" });
+        triggerDownload({ url: targetUrl, mode: "video", is_playlist: false });
+      } else if (info.menuItemId === "soundtube_dl_playlist_audio") {
+        triggerDownload({ url: targetUrl, mode: "audio", is_playlist: true });
+      } else if (info.menuItemId === "soundtube_dl_playlist_video") {
+        triggerDownload({ url: targetUrl, mode: "video", is_playlist: true });
       }
     });
   } catch (e) {
@@ -339,6 +405,42 @@ browser.runtime.onMessage.addListener((req, sender, sendResponse) => {
     return triggerDownload(req.params);
   }
 
+  if (action === "CANCEL_DOWNLOAD") {
+    const downloadId = req.download_id;
+    if (downloadId) {
+      const dl = activeDownloads.get(downloadId);
+      if (dl) {
+        dl.status = "cancelled";
+        broadcastMessage({ type: "DOWNLOAD_UPDATE", download: dl });
+      }
+      try {
+        sendToCompanion({ action: "cancel_download", download_id: downloadId });
+      } catch (e) {
+        console.warn("Could not send cancel to companion:", e);
+      }
+      setTimeout(() => {
+        activeDownloads.delete(downloadId);
+        broadcastMessage({ type: "DOWNLOAD_REMOVED", download_id: downloadId });
+      }, 2500);
+    }
+    return Promise.resolve({ success: true });
+  }
+
+  if (action === "CANCEL_ALL_DOWNLOADS") {
+    for (const [id, dl] of activeDownloads.entries()) {
+      dl.status = "cancelled";
+      broadcastMessage({ type: "DOWNLOAD_UPDATE", download: dl });
+      try {
+        sendToCompanion({ action: "cancel_download", download_id: id });
+      } catch (e) {}
+    }
+    setTimeout(() => {
+      activeDownloads.clear();
+      broadcastMessage({ type: "DOWNLOADS_CLEARED" });
+    }, 2500);
+    return Promise.resolve({ success: true });
+  }
+
   if (action === "GET_ACTIVE_DOWNLOADS") {
     return Promise.resolve(Array.from(activeDownloads.values()));
   }
@@ -381,6 +483,29 @@ browser.runtime.onMessage.addListener((req, sender, sendResponse) => {
   if (action === "UPDATE_YTDLP") {
     sendToCompanion({ action: "update_ytdlp" });
     return Promise.resolve({ success: true });
+  }
+
+  if (action === "FIX_LIBRARY") {
+    return new Promise((resolve) => {
+      const reqId = "fix_lib_" + Date.now();
+      pendingRequests.set(reqId, { resolve, reject: resolve });
+      getSettings().then((s) => {
+        sendToCompanion({
+          action: "fix_library",
+          id: reqId,
+          path: req.path || s.audioDownloadDir || s.downloadDir || ""
+        });
+      }).catch((err) => {
+        pendingRequests.delete(reqId);
+        resolve({ success: false, message: err.message });
+      });
+      setTimeout(() => {
+        if (pendingRequests.has(reqId)) {
+          pendingRequests.delete(reqId);
+          resolve({ success: true, message: "Фоновая обработка запущена..." });
+        }
+      }, 60000);
+    });
   }
 
   return false;

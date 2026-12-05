@@ -200,3 +200,48 @@
 @keyframes soundtube-spin {
   to { transform: rotate(360deg); }
 }
+
+.soundtube-yt-panel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin-left: 8px;
+  border-radius: 14px;
+  background: rgba(255, 107, 0, 0.18);
+  border: 1px solid rgba(255, 107, 0, 0.4);
+  color: #ff9d5c;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.soundtube-yt-panel-btn:hover {
+  background: rgba(255, 107, 0, 0.3);
+  border-color: rgba(255, 107, 0, 0.7);
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(255, 107, 0, 0.3);
+}
+
+.soundtube-yt-panel-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.soundtube-yt-panel-btn.jam-btn {
+  background: linear-gradient(135deg, rgba(255, 69, 0, 0.28), rgba(255, 140, 0, 0.38));
+  border-color: rgba(255, 140, 0, 0.65);
+  color: #ffaa5c;
+  font-weight: 600;
+}
+
+.soundtube-yt-panel-btn.jam-btn:hover {
+  background: linear-gradient(135deg, rgba(255, 69, 0, 0.45), rgba(255, 140, 0, 0.65));
+  border-color: #ff8c00;
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(255, 140, 0, 0.5);
+}

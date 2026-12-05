@@ -36,7 +36,19 @@
       <div class="media-info">
         <div id="media-title" class="media-title" title="">Загрузка информации...</div>
         <div id="media-channel" class="media-channel">...</div>
+        <span id="media-playlist-badge" class="playlist-tag-badge hidden">📑 Плейлист</span>
       </div>
+    </div>
+
+    <!-- Playlist Mode Toggle Card -->
+    <div id="playlist-toggle-card" class="playlist-toggle-card hidden">
+      <label class="playlist-toggle-label" for="playlist-mode-checkbox">
+        <input type="checkbox" id="playlist-mode-checkbox">
+        <div class="playlist-toggle-text">
+          <span class="playlist-toggle-title" id="playlist-toggle-title">📑 Скачать весь плейлист</span>
+          <span class="playlist-toggle-sub" id="playlist-toggle-sub">Загрузка в подпапку с именем плейлиста</span>
+        </div>
+      </label>
     </div>
 
     <div id="no-media-placeholder" class="placeholder-card">
@@ -93,7 +105,10 @@
     <section class="downloads-section">
       <div class="section-header">
         <span>Загрузки в процессе</span>
-        <button id="open-folder-btn" class="text-link-btn">📂 Открыть папку</button>
+        <div class="section-header-actions">
+          <button id="cancel-all-btn" class="text-link-btn danger hidden" title="Отменить все текущие загрузки">✕ Отменить всё</button>
+          <button id="open-folder-btn" class="text-link-btn">📂 Открыть папку</button>
+        </div>
       </div>
       <div id="downloads-list" class="downloads-list">
         <div class="empty-downloads" id="empty-downloads-hint">Нет активных загрузок</div>
