@@ -10,8 +10,13 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "soundtube@grabber.local",
-      "strict_min_version": "109.0"
+      "id": "soundtube-grabber-7k4m9@personal.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   },
   "permissions": [
@@ -19,6 +24,7 @@
     "storage",
     "tabs",
     "activeTab",
+    "scripting",
     "notifications",
     "menus"
   ],

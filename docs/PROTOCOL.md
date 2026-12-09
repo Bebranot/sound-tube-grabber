@@ -31,7 +31,7 @@ SoundTube Grabber использует стандартный протокол �
 ```
 
 ### 1.3. `download`
-Запуск асинхронного скачивания медиа.
+Запуск асинхронного скачивания медиа. Поддерживаются режимы `audio`, `video`, `gif` и `direct`.
 ```json
 {
   "action": "download",
@@ -41,7 +41,24 @@ SoundTube Grabber использует стандартный протокол �
   "format": "mp3",
   "audio_quality": "320",
   "video_quality": "best",
-  "download_dir": ""
+  "download_dir": "",
+  "referer": "https://www.youtube.com/",
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"
+}
+```
+- **`mode`**:
+  - `"audio"` — извлечение аудио через `yt-dlp` + `FFmpegExtractAudio` (или прямое скачивание для прямых аудио-URL). Папка по умолчанию: `~/Downloads/SoundTube`.
+  - `"video"` — скачивание видео через `yt-dlp` (или прямое скачивание для `.mp4`/`.webm`/`.mov`/`.m4v`). Папка по умолчанию: `~/Downloads/SoundTube Videos`.
+  - `"gif"` — прямое скачивание `.gif` без перекодирования, либо загрузка видео/клипа и конвертация в `.gif` через `ffmpeg` (`palettegen`/`paletteuse`). Папка по умолчанию: `~/Downloads/SoundTube GIFs`.
+  - `"direct"` — прямое потоковое скачивание файла по HTTP/HTTPS URL с определением расширения по URL или `Content-Type`. Папка по умолчанию: `~/Downloads/SoundTube Media`.
+- **`referer`** *(опционально)* и **`user_agent`** *(опционально)*: передаются в `http_headers` для `yt-dlp` и прямого загрузчика.
+
+### 1.3.1. `cancel_download`
+Отмена активного скачивания по `download_id` (или всех активных загрузок, если `download_id` не передан).
+```json
+{
+  "action": "cancel_download",
+  "download_id": "dl_abc123"
 }
 ```
 
@@ -54,7 +71,7 @@ SoundTube Grabber использует стандартный протокол �
   "mode": "audio"
 }
 ```
-*(Если `path` пустой, открывается папка по умолчанию: `~/Downloads/SoundTube` для audio или `~/Downloads/SoundTube Videos` для video).*
+*(Если `path` пустой, открывается папка по умолчанию: `~/Downloads/SoundTube` для `audio`, `~/Downloads/SoundTube Videos` для `video`, `~/Downloads/SoundTube GIFs` для `gif`, `~/Downloads/SoundTube Media` для `direct`).*
 
 ### 1.5. `update_ytdlp`
 Фоновое обновление пакета `yt-dlp` через `pip install -U yt-dlp`.
@@ -80,6 +97,8 @@ SoundTube Grabber использует стандартный протокол �
   "default_download_dir": "C:\\Users\\User\\Downloads\\SoundTube",
   "default_audio_dir": "C:\\Users\\User\\Downloads\\SoundTube",
   "default_video_dir": "C:\\Users\\User\\Downloads\\SoundTube Videos",
+  "default_gif_dir": "C:\\Users\\User\\Downloads\\SoundTube GIFs",
+  "default_media_dir": "C:\\Users\\User\\Downloads\\SoundTube Media",
   "log_file": "C:\\Users\\User\\...\\companion.log",
   "status": "ready"
 }

@@ -4,17 +4,18 @@
 const HOST_NAME = "sound_tube_companion";
 
 const DEFAULT_SETTINGS = {
-  mode: "audio",               // "audio" or "video"
+  mode: "audio",               // "audio", "video" или "gif"
   audioFormat: "mp3",          // "mp3", "m4a", "opus", "flac", "wav"
   audioQuality: "320",         // "320", "256", "192", "best"
   videoQuality: "best",        // "best", "1080p", "720p", "1440p", "4k"
   videoFormat: "mp4",          // "mp4", "mkv"
-  audioDownloadDir: "",        // custom audio path or empty for default (~/Downloads/SoundTube)
-  videoDownloadDir: "",        // custom video path or empty for default (~/Downloads/SoundTube Videos)
-  downloadDir: "",             // backward compatibility fallback
-  embedThumbnail: true,        // in-file cover art
-  embedMetadata: true,         // ID3 tags (artist, title, etc.)
-  sponsorBlock: false,         // cut filler/sponsor segments
+  audioDownloadDir: "",        // пользовательская папка для аудио или пусто (~/Downloads/SoundTube)
+  videoDownloadDir: "",        // пользовательская папка для видео или пусто (~/Downloads/SoundTube Videos)
+  gifDownloadDir: "",          // пользовательская папка для GIF или пусто (~/Downloads/SoundTube GIFs)
+  downloadDir: "",             // обратная совместимость
+  embedThumbnail: true,        // обложка внутри файла
+  embedMetadata: true,         // ID3-теги (исполнитель, название и т.д.)
+  sponsorBlock: false,         // вырезать рекламные интеграции
   filenameTemplate: "%(title)s.%(ext)s",
   notifications: true,
   injectYouTube: true,
@@ -29,6 +30,7 @@ let companionStatus = {
   default_download_dir: "",
   default_audio_dir: "",
   default_video_dir: "",
+  default_gif_dir: "",
   lastChecked: null,
   error: null
 };
@@ -124,6 +126,7 @@ function handleCompanionMessage(msg) {
       default_download_dir: msg.default_download_dir,
       default_audio_dir: msg.default_audio_dir || msg.default_download_dir,
       default_video_dir: msg.default_video_dir || "",
+      default_gif_dir: msg.default_gif_dir || "",
       lastChecked: Date.now(),
       error: null
     };
@@ -275,7 +278,12 @@ function broadcastMessage(message) {
   });
 }
 
-// Dispatch download task
+// Проверка, что URL использует http:// или https:// (исключаем blob:, data: и т.п.)
+function isHttpUrl(url) {
+  return typeof url === "string" && /^https?:\/\//i.test(url);
+}
+
+// Отправка задачи загрузки в companion
 async function triggerDownload(params) {
   const settings = await getSettings();
   const downloadId = "dl_" + Math.random().toString(36).substring(2, 9);
@@ -285,9 +293,22 @@ async function triggerDownload(params) {
   if (!downloadDir) {
     if (mode === "video") {
       downloadDir = settings.videoDownloadDir || "";
+    } else if (mode === "gif") {
+      downloadDir = settings.gifDownloadDir || "";
+    } else if (mode === "direct") {
+      downloadDir = "";
     } else {
       downloadDir = settings.audioDownloadDir || settings.downloadDir || "";
     }
+  }
+
+  let defaultFormat = settings.audioFormat;
+  if (mode === "video") {
+    defaultFormat = settings.videoFormat;
+  } else if (mode === "gif") {
+    defaultFormat = "gif";
+  } else if (mode === "direct") {
+    defaultFormat = "";
   }
 
   const payload = {
@@ -295,10 +316,12 @@ async function triggerDownload(params) {
     download_id: downloadId,
     url: params.url,
     mode: mode,
-    format: params.format || (mode === "video" ? settings.videoFormat : settings.audioFormat),
+    format: params.format || defaultFormat,
     audio_quality: params.audio_quality || settings.audioQuality,
     video_quality: params.video_quality || settings.videoQuality,
     download_dir: downloadDir,
+    referer: params.referer || "",
+    user_agent: params.user_agent || (typeof navigator !== "undefined" ? navigator.userAgent : ""),
     embed_thumbnail: params.embed_thumbnail !== undefined ? params.embed_thumbnail : settings.embedThumbnail,
     embed_metadata: params.embed_metadata !== undefined ? params.embed_metadata : settings.embedMetadata,
     sponsorblock: params.sponsorblock !== undefined ? params.sponsorblock : settings.sponsorBlock,
@@ -312,22 +335,32 @@ async function triggerDownload(params) {
   return { success: true, download_id: downloadId };
 }
 
-// Browser Context Menu Registration
+// Регистрация контекстного меню браузера (ПКМ на любых сайтах)
 function setupContextMenus() {
   try {
     browser.menus.removeAll().then(() => {
       browser.menus.create({
-        id: "soundtube_dl_audio",
-        title: "🎧 Скачать трек (Аудио)",
-        contexts: ["link", "page"],
-        targetUrlPatterns: ["*://*.youtube.com/*", "*://*.soundcloud.com/*"]
+        id: "soundtube_dl_video",
+        title: "🎬 Скачать видео",
+        contexts: ["video", "link", "page"]
       });
 
       browser.menus.create({
-        id: "soundtube_dl_video",
-        title: "🎬 Скачать видео (1080p/4K)",
-        contexts: ["link", "page"],
-        targetUrlPatterns: ["*://*.youtube.com/*"]
+        id: "soundtube_dl_audio",
+        title: "🎧 Скачать аудио",
+        contexts: ["audio", "link", "page"]
+      });
+
+      browser.menus.create({
+        id: "soundtube_dl_gif",
+        title: "🎞️ Скачать как GIF",
+        contexts: ["image", "video", "link"]
+      });
+
+      browser.menus.create({
+        id: "soundtube_dl_direct",
+        title: "💾 Скачать файл напрямую",
+        contexts: ["image", "video", "audio", "link"]
       });
 
       browser.menus.create({
@@ -346,17 +379,35 @@ function setupContextMenus() {
     });
 
     browser.menus.onClicked.addListener((info, tab) => {
-      const targetUrl = info.linkUrl || info.pageUrl || tab?.url;
+      // Никогда не передаём blob:/data: URL в companion — откатываемся к ссылке или странице
+      const fallbackUrl = [info.linkUrl, info.pageUrl, tab?.url].find(isHttpUrl) || "";
+      const referer = info.pageUrl || tab?.url || "";
+      let targetUrl = "";
+
+      if (info.menuItemId === "soundtube_dl_gif" || info.menuItemId === "soundtube_dl_direct") {
+        if (info.mediaType === "image" || info.mediaType === "video" || info.mediaType === "audio") {
+          targetUrl = isHttpUrl(info.srcUrl) ? info.srcUrl : fallbackUrl;
+        } else {
+          targetUrl = [info.linkUrl, info.srcUrl, info.pageUrl, tab?.url].find(isHttpUrl) || "";
+        }
+      } else {
+        targetUrl = [info.linkUrl, info.srcUrl, info.pageUrl, tab?.url].find(isHttpUrl) || "";
+      }
+
       if (!targetUrl) return;
 
       if (info.menuItemId === "soundtube_dl_audio") {
-        triggerDownload({ url: targetUrl, mode: "audio", is_playlist: false });
+        triggerDownload({ url: targetUrl, mode: "audio", referer, is_playlist: false });
       } else if (info.menuItemId === "soundtube_dl_video") {
-        triggerDownload({ url: targetUrl, mode: "video", is_playlist: false });
+        triggerDownload({ url: targetUrl, mode: "video", referer, is_playlist: false });
+      } else if (info.menuItemId === "soundtube_dl_gif") {
+        triggerDownload({ url: targetUrl, mode: "gif", referer, is_playlist: false });
+      } else if (info.menuItemId === "soundtube_dl_direct") {
+        triggerDownload({ url: targetUrl, mode: "direct", referer, is_playlist: false });
       } else if (info.menuItemId === "soundtube_dl_playlist_audio") {
-        triggerDownload({ url: targetUrl, mode: "audio", is_playlist: true });
+        triggerDownload({ url: targetUrl, mode: "audio", referer, is_playlist: true });
       } else if (info.menuItemId === "soundtube_dl_playlist_video") {
-        triggerDownload({ url: targetUrl, mode: "video", is_playlist: true });
+        triggerDownload({ url: targetUrl, mode: "video", referer, is_playlist: true });
       }
     });
   } catch (e) {
@@ -364,16 +415,13 @@ function setupContextMenus() {
   }
 }
 
-// Keyboard Shortcut Handler (Alt+Shift+D)
+// Обработчик горячей клавиши (Alt+Shift+D) для любого http(s) URL
 if (browser.commands) {
   browser.commands.onCommand.addListener(async (command) => {
     if (command === "quick_download") {
       const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-      if (tabs && tabs[0] && tabs[0].url) {
-        const url = tabs[0].url;
-        if (url.includes("youtube.com") || url.includes("soundcloud.com")) {
-          triggerDownload({ url });
-        }
+      if (tabs && tabs[0] && isHttpUrl(tabs[0].url)) {
+        triggerDownload({ url: tabs[0].url, referer: tabs[0].url });
       }
     }
   });
@@ -463,7 +511,11 @@ browser.runtime.onMessage.addListener((req, sender, sendResponse) => {
       const mode = req.mode || s.mode;
       const defaultDir = mode === "video"
         ? s.videoDownloadDir
-        : (s.audioDownloadDir || s.downloadDir);
+        : mode === "gif"
+          ? s.gifDownloadDir
+          : mode === "direct"
+            ? ""
+            : (s.audioDownloadDir || s.downloadDir);
       sendToCompanion({
         action: "open_folder",
         path: req.path || defaultDir || "",

@@ -52,18 +52,25 @@
     </div>
 
     <div id="no-media-placeholder" class="placeholder-card">
-      <div class="placeholder-icon">🎵</div>
-      <div class="placeholder-text">Откройте видео на YouTube или трек в SoundCloud для быстрого скачивания</div>
-      <input type="text" id="manual-url-input" class="manual-input" placeholder="Или вставьте ссылку сюда...">
+      <div class="placeholder-icon">🌐</div>
+      <div class="placeholder-text">Откройте любую веб-страницу с медиа или вставьте ссылку ниже</div>
+    </div>
+
+    <!-- Always-visible Manual URL Input -->
+    <div class="manual-url-box">
+      <input type="text" id="manual-url-input" class="manual-input" placeholder="Вставить ссылку вручную (http:// или https://)...">
     </div>
 
     <!-- Mode Selector Tabs -->
     <div class="tabs-control">
       <button class="tab-btn active" id="tab-audio" data-mode="audio">
-        <span>🎵 Только Звук</span>
+        <span>🎵 Звук</span>
       </button>
       <button class="tab-btn" id="tab-video" data-mode="video">
-        <span>🎬 Видео + Звук</span>
+        <span>🎬 Видео</span>
+      </button>
+      <button class="tab-btn" id="tab-gif" data-mode="gif">
+        <span>🎞️ GIF</span>
       </button>
     </div>
 
@@ -92,6 +99,11 @@
           <option value="4k">4K Ultra HD</option>
         </select>
       </div>
+
+      <!-- GIF options hint -->
+      <div id="gif-controls" class="control-group hidden">
+        <div class="gif-mode-hint">Конвертация видео или анимации в GIF (15 fps, до 720px). Прямые .gif сохраняются без перекодирования.</div>
+      </div>
     </div>
 
     <!-- Download Trigger Button -->
@@ -100,6 +112,15 @@
       <span id="download-btn-text">Скачать звук (MP3)</span>
     </button>
     <div class="hotkey-tip">Быстрая клавиша: <kbd>Alt+Shift+D</kbd></div>
+
+    <!-- Detected Page Media Section -->
+    <section id="detected-media-section" class="detected-media-section hidden">
+      <div class="section-header">
+        <span>Найдено на странице</span>
+        <span id="detected-media-count" class="detected-count-badge">0</span>
+      </div>
+      <div id="detected-media-list" class="detected-media-list"></div>
+    </section>
 
     <!-- Active Downloads Section -->
     <section class="downloads-section">

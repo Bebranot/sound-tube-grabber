@@ -13,6 +13,7 @@ import io
 import glob
 import base64
 import urllib.request
+import urllib.error
 import json
 import struct
 import threading
@@ -21,7 +22,7 @@ import traceback
 import subprocess
 import time
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, unquote
 from typing import Dict, Any, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -135,16 +136,78 @@ class YtDlpFileLogger:
         logging.error(f"[yt-dlp] {msg}")
 
 
-def clean_url(raw_url: str) -> str:
-    """Strip playlist and mix parameters from single video URLs."""
+DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"
+
+DIRECT_AUDIO_EXTS = {".mp3", ".m4a", ".ogg", ".opus", ".wav", ".flac"}
+DIRECT_VIDEO_EXTS = {".mp4", ".webm", ".mov", ".m4v"}
+DIRECT_IMAGE_EXTS = {".gif", ".webp"}
+
+CONTENT_TYPE_EXT_MAP = {
+    "video/mp4": ".mp4",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "video/webm": ".webm",
+    "audio/mpeg": ".mp3",
+    "audio/mp3": ".mp3",
+    "video/quicktime": ".mov",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/ogg": ".ogg",
+    "audio/opus": ".opus",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/flac": ".flac",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+}
+
+
+def validate_http_url(raw_url: Any) -> Optional[str]:
+    """Проверить, что URL использует схему http/https и имеет непустой домен."""
+    if not raw_url or not isinstance(raw_url, str):
+        return "URL не указан или имеет неверный формат"
     try:
-        parsed = urlparse(raw_url)
-        if "youtube.com" in parsed.netloc and parsed.path == "/watch":
+        parsed = urlparse(raw_url.strip())
+    except Exception:
+        return "Некорректный URL"
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https") or not parsed.netloc:
+        return f"Неподдерживаемая схема URL: {scheme or 'unknown'} (разрешены только http/https)"
+    return None
+
+
+def build_http_headers(referer: str = "", user_agent: str = "") -> Dict[str, str]:
+    """Сформировать HTTP-заголовки для yt-dlp и прямого загрузчика."""
+    headers = {
+        "User-Agent": (user_agent or "").strip() or DEFAULT_USER_AGENT
+    }
+    clean_ref = (referer or "").strip()
+    if clean_ref:
+        headers["Referer"] = clean_ref
+    return headers
+
+
+def get_url_extension(raw_url: str) -> str:
+    """Извлечь расширение файла в нижнем регистре из пути URL (например, '.mp4')."""
+    try:
+        path = unquote(urlparse(raw_url).path or "")
+        _, ext = os.path.splitext(path)
+        return ext.lower()
+    except Exception:
+        return ""
+
+
+def clean_url(raw_url: str) -> str:
+    """Убрать параметры плейлиста и микса только для одиночных видео YouTube."""
+    try:
+        trimmed = raw_url.strip()
+        parsed = urlparse(trimmed)
+        if "youtube.com" in parsed.netloc.lower() and parsed.path == "/watch":
             qs = parse_qs(parsed.query)
             video_id = qs.get("v", [None])[0]
             if video_id:
                 return f"https://www.youtube.com/watch?v={video_id}"
-        return raw_url
+        return trimmed
     except Exception:
         return raw_url
 
@@ -269,11 +332,207 @@ def get_default_video_dir() -> Path:
     return downloads
 
 
+def get_default_gif_dir() -> Path:
+    """Вернуть папку по умолчанию для GIF (Downloads/SoundTube GIFs)."""
+    downloads = Path.home() / "Downloads" / "SoundTube GIFs"
+    downloads.mkdir(parents=True, exist_ok=True)
+    return downloads
+
+
+def get_default_media_dir() -> Path:
+    """Вернуть папку по умолчанию для прямых медиафайлов (Downloads/SoundTube Media)."""
+    downloads = Path.home() / "Downloads" / "SoundTube Media"
+    downloads.mkdir(parents=True, exist_ok=True)
+    return downloads
+
+
 def get_default_download_dir(mode: str = "audio") -> Path:
-    """Return default download directory depending on media mode."""
+    """Вернуть папку загрузки по умолчанию в зависимости от режима."""
     if mode == "video":
         return get_default_video_dir()
+    if mode == "gif":
+        return get_default_gif_dir()
+    if mode == "direct":
+        return get_default_media_dir()
     return get_default_audio_dir()
+
+
+def _format_speed(bytes_per_sec: float) -> str:
+    """Отформатировать скорость скачивания в человекочитаемый вид."""
+    if bytes_per_sec <= 0:
+        return "N/A"
+    units = ("B/s", "KiB/s", "MiB/s", "GiB/s")
+    val = float(bytes_per_sec)
+    for unit in units:
+        if val < 1024.0 or unit == units[-1]:
+            return f"{val:.1f} {unit}" if unit != "B/s" else f"{int(val)} B/s"
+        val /= 1024.0
+    return "N/A"
+
+
+def _format_eta(seconds: float) -> str:
+    """Отформатировать оставшееся время в MM:SS."""
+    if seconds < 0 or seconds > 86400 * 7:
+        return "N/A"
+    total_sec = int(seconds)
+    mins, secs = divmod(total_sec, 60)
+    hours, mins = divmod(mins, 60)
+    if hours > 0:
+        return f"{hours:02d}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
+
+def _extract_filename_from_cd(content_disposition: str) -> str:
+    """Извлечь имя файла из заголовка Content-Disposition."""
+    if not content_disposition:
+        return ""
+    match_star = re.search(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)", content_disposition)
+    if match_star:
+        return unquote(match_star.group(1).strip().strip('"\''))
+    match_plain = re.search(r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)', content_disposition)
+    if match_plain:
+        return (match_plain.group(1) or match_plain.group(2) or "").strip().strip('"\'')
+    return ""
+
+
+def _resolve_direct_filepath(
+    url: str,
+    target_dir: Path,
+    content_type: str = "",
+    content_disposition: str = "",
+    forced_stem: str = "",
+    fallback_ext: str = ""
+) -> Path:
+    """Подобрать уникальное безопасное имя файла и расширение для прямого скачивания."""
+    cd_name = _extract_filename_from_cd(content_disposition)
+    url_basename = os.path.basename(unquote(urlparse(url).path or ""))
+    raw_name = cd_name or url_basename
+
+    raw_stem, raw_ext = os.path.splitext(raw_name)
+    raw_ext = raw_ext.lower() if len(raw_ext) <= 8 else ""
+
+    ct_clean = (content_type or "").split(";")[0].strip().lower()
+    ct_ext = CONTENT_TYPE_EXT_MAP.get(ct_clean, "")
+
+    ext = raw_ext or ct_ext or fallback_ext or ".bin"
+    if not ext.startswith("."):
+        ext = f".{ext}"
+
+    stem = sanitize_filename(forced_stem or raw_stem) or f"media_{int(time.time())}"
+    candidate = target_dir / f"{stem}{ext}"
+    counter = 1
+    while candidate.exists():
+        candidate = target_dir / f"{stem} ({counter}){ext}"
+        counter += 1
+    return candidate
+
+
+def download_direct_file(
+    url: str,
+    target_dir: Path,
+    http_headers: Dict[str, str],
+    is_cancelled,
+    progress_callback=None,
+    forced_stem: str = "",
+    fallback_ext: str = ""
+) -> Path:
+    """Потоково скачать файл по прямому HTTP/HTTPS URL чанками по 64 КБ."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, headers=http_headers)
+    part_path: Optional[Path] = None
+
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            content_type = resp.headers.get("Content-Type", "")
+            content_disposition = resp.headers.get("Content-Disposition", "")
+            content_length = resp.headers.get("Content-Length")
+            total_bytes = int(content_length) if content_length and content_length.isdigit() else 0
+
+            final_path = _resolve_direct_filepath(
+                url=resp.geturl() or url,
+                target_dir=target_dir,
+                content_type=content_type,
+                content_disposition=content_disposition,
+                forced_stem=forced_stem,
+                fallback_ext=fallback_ext
+            )
+            part_path = final_path.with_suffix(final_path.suffix + ".part")
+
+            downloaded = 0
+            start_time = time.time()
+            last_report = 0.0
+            chunk_size = 65536  # 64 KB
+
+            with open(part_path, "wb") as f:
+                while True:
+                    if is_cancelled():
+                        raise RuntimeError("Download cancelled by user")
+                    chunk = resp.read(chunk_size)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    downloaded += len(chunk)
+
+                    now = time.time()
+                    if progress_callback and (now - last_report) >= 0.12:
+                        last_report = now
+                        elapsed = max(now - start_time, 0.001)
+                        speed_bps = downloaded / elapsed
+                        percent = round((downloaded / total_bytes * 100), 1) if total_bytes > 0 else 0.0
+                        eta_sec = (total_bytes - downloaded) / speed_bps if (total_bytes > 0 and speed_bps > 0) else -1
+                        progress_callback(
+                            downloaded,
+                            total_bytes,
+                            _format_speed(speed_bps),
+                            _format_eta(eta_sec),
+                            percent
+                        )
+
+            if is_cancelled():
+                raise RuntimeError("Download cancelled by user")
+
+            if progress_callback:
+                elapsed = max(time.time() - start_time, 0.001)
+                progress_callback(
+                    downloaded,
+                    total_bytes or downloaded,
+                    _format_speed(downloaded / elapsed),
+                    "00:00",
+                    100.0
+                )
+
+            part_path.replace(final_path)
+            return final_path
+    except Exception:
+        if part_path and part_path.exists():
+            part_path.unlink(missing_ok=True)
+        raise
+
+
+def convert_to_gif(input_path: Path, output_path: Path) -> Path:
+    """Конвертировать видео/анимацию в качественный GIF через ffmpeg palettegen/paletteuse."""
+    if not check_ffmpeg():
+        raise RuntimeError("FFmpeg не найден в PATH — конвертация в GIF невозможна")
+    vf_filter = "fps=15,scale=min(720\\,iw):-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i", str(input_path),
+        "-vf", vf_filter,
+        "-loop", "0",
+        str(output_path)
+    ]
+    res = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    )
+    if res.returncode != 0 or not output_path.exists():
+        err_tail = (res.stderr or "").strip()[-400:]
+        raise RuntimeError(f"Ошибка FFmpeg при конвертации в GIF: {err_tail or 'unknown error'}")
+    return output_path
 
 
 def check_ffmpeg() -> bool:
@@ -1014,18 +1273,33 @@ class NativeMessagingHost:
             "default_download_dir": str(get_default_audio_dir()),
             "default_audio_dir": str(get_default_audio_dir()),
             "default_video_dir": str(get_default_video_dir()),
+            "default_gif_dir": str(get_default_gif_dir()),
+            "default_media_dir": str(get_default_media_dir()),
             "log_file": str(LOG_FILE),
             "status": "ready"
         })
 
-    def handle_get_info(self, url: str, msg_id: Optional[str] = None) -> None:
+    def handle_get_info(self, url: str, msg_id: Optional[str] = None, referer: str = "", user_agent: str = "") -> None:
         """Fetch video/audio metadata without downloading."""
+        url_err = validate_http_url(url)
+        if url_err:
+            self.send_message({
+                "type": "info_result",
+                "reply_to": msg_id,
+                "success": False,
+                "error": url_err
+            })
+            return
+
         clean = clean_url(url)
+        http_headers = build_http_headers(referer, user_agent)
+
         def worker():
             try:
                 ydl_opts = get_base_ydl_opts()
                 ydl_opts["skip_download"] = True
                 ydl_opts["extract_flat"] = False
+                ydl_opts["http_headers"] = http_headers
 
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(clean, download=False)
@@ -1069,22 +1343,39 @@ class NativeMessagingHost:
         threading.Thread(target=worker, daemon=True, name="InfoWorker").start()
 
     def handle_download(self, req: Dict[str, Any]) -> None:
-        """Initiate video or audio download in background thread."""
+        """Initiate video, audio, GIF or direct media download in background thread."""
         download_id = req.get("download_id", os.urandom(6).hex())
         raw_url = req.get("url")
+        url_err = validate_http_url(raw_url)
+        if url_err:
+            logging.warning(f"Rejected invalid URL for download {download_id}: {raw_url!r} ({url_err})")
+            self.send_message({
+                "type": "download_error",
+                "download_id": download_id,
+                "success": False,
+                "error": url_err
+            })
+            return
+
         mode = req.get("mode", "audio")
-        fmt = req.get("format", "mp3" if mode == "audio" else "best")
+        default_fmt = "mp3" if mode == "audio" else ("gif" if mode == "gif" else "best")
+        fmt = req.get("format", default_fmt)
         audio_quality = req.get("audio_quality", "320")
         video_quality = req.get("video_quality", "best")
         custom_dir = req.get("download_dir")
+        referer = (req.get("referer") or "").strip()
+        user_agent = (req.get("user_agent") or "").strip()
+        http_headers = build_http_headers(referer, user_agent)
         embed_thumbnail = req.get("embed_thumbnail", True)
         embed_metadata = req.get("embed_metadata", True)
         sponsorblock = req.get("sponsorblock", False)
         filename_pattern = req.get("filename_template", "%(title)s.%(ext)s")
 
-        # Determine playlist mode
+        # Плейлисты поддерживаются только для режимов audio и video
         is_playlist_req = req.get("is_playlist", None)
-        if is_playlist_req is not None:
+        if mode in ("gif", "direct"):
+            is_playlist = False
+        elif is_playlist_req is not None:
             is_playlist = bool(is_playlist_req)
         else:
             is_playlist = is_playlist_url(raw_url) and ("/watch" not in raw_url)
@@ -1181,90 +1472,33 @@ class NativeMessagingHost:
                     "message": "Converting / Muxing..."
                 })
 
+        def send_direct_progress(downloaded: int, total: int, speed: str, eta: str, percent: float, item_title: str = "") -> None:
+            self.send_message({
+                "type": "progress",
+                "download_id": download_id,
+                "is_playlist": False,
+                "item_title": item_title,
+                "status": "downloading",
+                "percent": percent,
+                "downloaded_bytes": downloaded,
+                "total_bytes": total,
+                "speed": speed,
+                "eta": eta
+            })
+
+        def is_cancelled_fn() -> bool:
+            return download_id in self.cancelled_downloads
+
         def worker():
             nonlocal target_dir
-            logging.info(f"Starting download {download_id}: is_playlist={is_playlist}, mode={mode}, fmt={fmt}, url={url}, thumb={embed_thumbnail}, sponsor={sponsorblock}")
-            ydl_opts = get_base_ydl_opts()
-            ydl_opts["outtmpl"] = out_template
-            ydl_opts["progress_hooks"] = [progress_hook]
+            logging.info(f"Starting download {download_id}: is_playlist={is_playlist}, mode={mode}, fmt={fmt}, url={url}, referer={referer}")
+            url_ext = get_url_extension(url)
 
-            if is_playlist:
-                ydl_opts["noplaylist"] = False
-                ydl_opts["ignoreerrors"] = True
-
-                # Limit Jam/Mix to prevent downloading endless unrelated algorithmic recommendations
-                items_limit = req.get("playlist_items_count") or req.get("playlist_end")
-                if items_limit and str(items_limit).lower() != "all":
-                    try:
-                        ydl_opts["playlist_items"] = f"1-{int(items_limit)}"
-                    except Exception:
-                        pass
-                elif is_jam_url(url) or (playlist_title_param and any(k in playlist_title_param.lower() for k in ["джем", "jam", "микс", "mix"])):
-                    # YouTube Jams are by default 25 tracks in the initial queue
-                    ydl_opts["playlist_items"] = "1-25" 
-
-            def cancel_filter(info_dict, incomplete=False):
-                if download_id in self.cancelled_downloads:
-                    return "Download cancelled by user"
-                return None
-            ydl_opts["match_filter"] = cancel_filter
-
-            def postprocessor_hook(d):
-                if download_id in self.cancelled_downloads:
-                    raise RuntimeError("Download cancelled by user")
-            ydl_opts["postprocessor_hooks"] = [postprocessor_hook]
-
-            ydl_opts["postprocessor_args"] = {
-                "FFmpegExtractAudio": ["-threads", "0"],
-                "FFmpegMerger": ["-threads", "0"]
-            }
-
-            # Optional SponsorBlock integration (removes sponsor & filler segments)
-            if sponsorblock:
-                ydl_opts["sponsorblock_remove"] = ["sponsor", "music_offtopic"]
-
-            # Cover Art Thumbnail embedding
-            if embed_thumbnail:
-                ydl_opts["writethumbnail"] = True
-
-            postprocessors = []
-
-            if mode == "audio":
-                ydl_opts["format"] = "bestaudio/best"
-                postprocessors.append({
-                    "key": "FFmpegExtractAudio",
-                    "preferredcodec": fmt if fmt in ["mp3", "m4a", "opus", "flac", "wav"] else "mp3",
-                    "preferredquality": audio_quality if audio_quality != "best" else "0"
-                })
-                if embed_thumbnail:
-                    postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
-                    postprocessors.append({"key": "EmbedThumbnail"})
-                if embed_metadata:
-                    postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
-            else:
-                if video_quality == "1080p":
-                    ydl_opts["format"] = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-                elif video_quality == "720p":
-                    ydl_opts["format"] = "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-                elif video_quality == "1440p":
-                    ydl_opts["format"] = "bestvideo[height<=1440]+bestaudio/best[height<=1440]/best"
-                elif video_quality == "4k":
-                    ydl_opts["format"] = "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
-                else:
-                    ydl_opts["format"] = "bestvideo+bestaudio/best"
-
-                if fmt in ["mp4", "mkv"]:
-                    ydl_opts["merge_output_format"] = fmt
-                else:
-                    ydl_opts["merge_output_format"] = "mp4"
-
-                if embed_thumbnail:
-                    postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
-                    postprocessors.append({"key": "EmbedThumbnail"})
-                if embed_metadata:
-                    postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
-
-            ydl_opts["postprocessors"] = postprocessors
+            # Прямой или GIF-режим обрабатываются отдельно от стандартного audio/video пайплайна
+            is_direct_only = (mode == "direct")
+            is_direct_audio = (mode == "audio" and not is_playlist and url_ext in DIRECT_AUDIO_EXTS)
+            is_direct_video = (mode == "video" and not is_playlist and url_ext in DIRECT_VIDEO_EXTS)
+            is_gif_mode = (mode == "gif")
 
             try:
                 self.send_message({
@@ -1277,6 +1511,207 @@ class NativeMessagingHost:
                     "playlist_title": playlist_title_param,
                     "target_dir": str(target_dir)
                 })
+
+                if is_direct_only or is_direct_audio or is_direct_video:
+                    final_path = download_direct_file(
+                        url=url,
+                        target_dir=target_dir,
+                        http_headers=http_headers,
+                        is_cancelled=is_cancelled_fn,
+                        progress_callback=send_direct_progress
+                    )
+                    final_filename = str(final_path)
+                    final_title = final_path.stem
+                    actual_fmt = final_path.suffix.lstrip(".") or fmt
+
+                    self.send_message({
+                        "type": "download_complete",
+                        "download_id": download_id,
+                        "is_playlist": False,
+                        "success": True,
+                        "title": final_title,
+                        "filename": final_filename,
+                        "mode": mode,
+                        "format": actual_fmt,
+                        "target_dir": str(target_dir)
+                    })
+                    logging.info(f"Direct download {download_id} finished: {final_filename}")
+                    return
+
+                if is_gif_mode:
+                    if url_ext == ".gif":
+                        # Прямой .gif скачиваем без перекодирования
+                        final_path = download_direct_file(
+                            url=url,
+                            target_dir=target_dir,
+                            http_headers=http_headers,
+                            is_cancelled=is_cancelled_fn,
+                            progress_callback=send_direct_progress,
+                            fallback_ext=".gif"
+                        )
+                        final_filename = str(final_path)
+                        final_title = final_path.stem
+                    else:
+                        temp_file: Optional[Path] = None
+                        gif_title = ""
+                        try:
+                            if url_ext in (DIRECT_VIDEO_EXTS | DIRECT_IMAGE_EXTS):
+                                temp_file = download_direct_file(
+                                    url=url,
+                                    target_dir=target_dir,
+                                    http_headers=http_headers,
+                                    is_cancelled=is_cancelled_fn,
+                                    progress_callback=send_direct_progress,
+                                    forced_stem=f"_tmp_{download_id}"
+                                )
+                                raw_url_name = os.path.splitext(os.path.basename(unquote(urlparse(url).path or "")))[0]
+                                gif_title = sanitize_filename(raw_url_name) or f"gif_{download_id[:6]}"
+                            else:
+                                if not YTDLP_AVAILABLE:
+                                    raise RuntimeError("yt-dlp не установлен")
+                                ydl_gif_opts = get_base_ydl_opts()
+                                ydl_gif_opts["http_headers"] = http_headers
+                                ydl_gif_opts["outtmpl"] = str(target_dir / f"_tmp_{download_id}.%(ext)s")
+                                ydl_gif_opts["progress_hooks"] = [progress_hook]
+                                ydl_gif_opts["format"] = "bestvideo[height<=1080]/best[height<=1080]/best"
+                                ydl_gif_opts["match_filter"] = lambda info_dict, incomplete=False: (
+                                    "Download cancelled by user" if is_cancelled_fn() else None
+                                )
+                                with yt_dlp.YoutubeDL(ydl_gif_opts) as ydl:
+                                    info = ydl.extract_info(url, download=True)
+                                    if info:
+                                        temp_file = Path(ydl.prepare_filename(info))
+                                        gif_title = sanitize_filename(info.get("title") or "") or f"gif_{download_id[:6]}"
+                                    if not temp_file or not temp_file.exists():
+                                        matches = list(target_dir.glob(f"_tmp_{download_id}.*"))
+                                        if matches:
+                                            temp_file = matches[0]
+
+                            if is_cancelled_fn():
+                                raise RuntimeError("Download cancelled by user")
+                            if not temp_file or not temp_file.exists():
+                                raise RuntimeError("Не удалось загрузить исходное видео для конвертации в GIF")
+
+                            self.send_message({
+                                "type": "progress",
+                                "download_id": download_id,
+                                "is_playlist": False,
+                                "status": "processing",
+                                "percent": 100.0,
+                                "message": "Converting to GIF..."
+                            })
+
+                            output_gif = target_dir / f"{gif_title}.gif"
+                            counter = 1
+                            while output_gif.exists():
+                                output_gif = target_dir / f"{gif_title} ({counter}).gif"
+                                counter += 1
+
+                            convert_to_gif(temp_file, output_gif)
+                            final_filename = str(output_gif)
+                            final_title = output_gif.stem
+                        finally:
+                            if temp_file and temp_file.exists():
+                                temp_file.unlink(missing_ok=True)
+                            for leftover in target_dir.glob(f"_tmp_{download_id}*"):
+                                leftover.unlink(missing_ok=True)
+
+                    self.send_message({
+                        "type": "download_complete",
+                        "download_id": download_id,
+                        "is_playlist": False,
+                        "success": True,
+                        "title": final_title,
+                        "filename": final_filename,
+                        "mode": "gif",
+                        "format": "gif",
+                        "target_dir": str(target_dir)
+                    })
+                    logging.info(f"GIF download {download_id} finished: {final_filename}")
+                    return
+
+                ydl_opts = get_base_ydl_opts()
+                ydl_opts["http_headers"] = http_headers
+                ydl_opts["outtmpl"] = out_template
+                ydl_opts["progress_hooks"] = [progress_hook]
+
+                if is_playlist:
+                    ydl_opts["noplaylist"] = False
+                    ydl_opts["ignoreerrors"] = True
+
+                    # Limit Jam/Mix to prevent downloading endless unrelated algorithmic recommendations
+                    items_limit = req.get("playlist_items_count") or req.get("playlist_end")
+                    if items_limit and str(items_limit).lower() != "all":
+                        try:
+                            ydl_opts["playlist_items"] = f"1-{int(items_limit)}"
+                        except Exception:
+                            pass
+                    elif is_jam_url(url) or (playlist_title_param and any(k in playlist_title_param.lower() for k in ["джем", "jam", "микс", "mix"])):
+                        # YouTube Jams are by default 25 tracks in the initial queue
+                        ydl_opts["playlist_items"] = "1-25"
+
+                def cancel_filter(info_dict, incomplete=False):
+                    if download_id in self.cancelled_downloads:
+                        return "Download cancelled by user"
+                    return None
+                ydl_opts["match_filter"] = cancel_filter
+
+                def postprocessor_hook(d):
+                    if download_id in self.cancelled_downloads:
+                        raise RuntimeError("Download cancelled by user")
+                ydl_opts["postprocessor_hooks"] = [postprocessor_hook]
+
+                ydl_opts["postprocessor_args"] = {
+                    "FFmpegExtractAudio": ["-threads", "0"],
+                    "FFmpegMerger": ["-threads", "0"]
+                }
+
+                # Optional SponsorBlock integration (removes sponsor & filler segments)
+                if sponsorblock:
+                    ydl_opts["sponsorblock_remove"] = ["sponsor", "music_offtopic"]
+
+                # Cover Art Thumbnail embedding
+                if embed_thumbnail:
+                    ydl_opts["writethumbnail"] = True
+
+                postprocessors = []
+
+                if mode == "audio":
+                    ydl_opts["format"] = "bestaudio/best"
+                    postprocessors.append({
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": fmt if fmt in ["mp3", "m4a", "opus", "flac", "wav"] else "mp3",
+                        "preferredquality": audio_quality if audio_quality != "best" else "0"
+                    })
+                    if embed_thumbnail:
+                        postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+                        postprocessors.append({"key": "EmbedThumbnail"})
+                    if embed_metadata:
+                        postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
+                else:
+                    if video_quality == "1080p":
+                        ydl_opts["format"] = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+                    elif video_quality == "720p":
+                        ydl_opts["format"] = "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+                    elif video_quality == "1440p":
+                        ydl_opts["format"] = "bestvideo[height<=1440]+bestaudio/best[height<=1440]/best"
+                    elif video_quality == "4k":
+                        ydl_opts["format"] = "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
+                    else:
+                        ydl_opts["format"] = "bestvideo+bestaudio/best"
+
+                    if fmt in ["mp4", "mkv"]:
+                        ydl_opts["merge_output_format"] = fmt
+                    else:
+                        ydl_opts["merge_output_format"] = "mp4"
+
+                    if embed_thumbnail:
+                        postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+                        postprocessors.append({"key": "EmbedThumbnail"})
+                    if embed_metadata:
+                        postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
+
+                ydl_opts["postprocessors"] = postprocessors
 
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(url, download=True)
@@ -1492,9 +1927,16 @@ class NativeMessagingHost:
                 if action == "ping":
                     self.handle_ping(msg_id)
                 elif action == "get_info":
-                    self.handle_get_info(msg.get("url", ""), msg_id)
+                    self.handle_get_info(
+                        msg.get("url", ""),
+                        msg_id,
+                        referer=msg.get("referer", ""),
+                        user_agent=msg.get("user_agent", "")
+                    )
                 elif action == "download":
                     self.handle_download(msg)
+                elif action == "cancel_download":
+                    self.handle_cancel_download(msg.get("download_id"))
                 elif action == "open_folder":
                     self.handle_open_folder(msg.get("path"), mode=msg.get("mode", "audio"))
                 elif action == "show_in_folder":

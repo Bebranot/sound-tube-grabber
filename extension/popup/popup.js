@@ -27,10 +27,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const tabAudio = document.getElementById("tab-audio");
   const tabVideo = document.getElementById("tab-video");
+  const tabGif = document.getElementById("tab-gif");
   const audioControls = document.getElementById("audio-controls");
   const videoControls = document.getElementById("video-controls");
+  const gifControls = document.getElementById("gif-controls");
   const audioFormatSelect = document.getElementById("audio-format-select");
   const videoQualitySelect = document.getElementById("video-quality-select");
+
+  const detectedMediaSection = document.getElementById("detected-media-section");
+  const detectedMediaList = document.getElementById("detected-media-list");
+  const detectedMediaCount = document.getElementById("detected-media-count");
 
   const downloadBtn = document.getElementById("download-action-btn");
   const downloadBtnText = document.getElementById("download-btn-text");
@@ -82,7 +88,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   recheckBtn.addEventListener("click", checkCompanion);
   checkCompanion();
 
-  // Mode switching & text updates
+  // Переключение режимов и обновление текста кнопки
   function updateDownloadButtonText() {
     const isPl = Boolean(playlistModeCheckbox && playlistModeCheckbox.checked);
     const isJam = Boolean(detectedPlaylist && detectedPlaylist.isJam);
@@ -90,6 +96,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currentMode === "audio") {
       const fmt = audioFormatSelect.options[audioFormatSelect.selectedIndex].text.split(" ")[0];
       downloadBtnText.textContent = isPl ? `${prefix} (${fmt})` : `Скачать звук (${fmt})`;
+    } else if (currentMode === "gif") {
+      downloadBtnText.textContent = "Скачать как GIF";
     } else {
       const qual = videoQualitySelect.options[videoQualitySelect.selectedIndex].text.split(" ")[0];
       downloadBtnText.textContent = isPl ? `${prefix} (${qual})` : `Скачать видео (${qual})`;
@@ -97,23 +105,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function setMode(mode) {
-    currentMode = mode;
-    if (mode === "audio") {
-      tabAudio.classList.add("active");
-      tabVideo.classList.remove("active");
-      audioControls.classList.remove("hidden");
-      videoControls.classList.add("hidden");
-    } else {
-      tabVideo.classList.add("active");
-      tabAudio.classList.remove("active");
-      videoControls.classList.remove("hidden");
-      audioControls.classList.add("hidden");
-    }
+    currentMode = (mode === "video" || mode === "gif") ? mode : "audio";
+    tabAudio.classList.toggle("active", currentMode === "audio");
+    tabVideo.classList.toggle("active", currentMode === "video");
+    if (tabGif) tabGif.classList.toggle("active", currentMode === "gif");
+
+    audioControls.classList.toggle("hidden", currentMode !== "audio");
+    videoControls.classList.toggle("hidden", currentMode !== "video");
+    if (gifControls) gifControls.classList.toggle("hidden", currentMode !== "gif");
+
     updateDownloadButtonText();
   }
 
   tabAudio.addEventListener("click", () => setMode("audio"));
   tabVideo.addEventListener("click", () => setMode("video"));
+  if (tabGif) tabGif.addEventListener("click", () => setMode("gif"));
 
   audioFormatSelect.addEventListener("change", updateDownloadButtonText);
   videoQualitySelect.addEventListener("change", updateDownloadButtonText);
@@ -122,15 +128,60 @@ document.addEventListener("DOMContentLoaded", async () => {
     playlistModeCheckbox.addEventListener("change", updateDownloadButtonText);
   }
 
-  // Query Active Tab
+  // Опрос активной вкладки и сканирование медиа на странице
   try {
     const tabs = await browser.tabs.query({ active: true, currentWindow: true });
     if (tabs && tabs.length > 0) {
       currentTab = tabs[0];
       inspectActiveTab(currentTab);
+      scanActiveTabMedia(currentTab);
     }
   } catch (e) {
     console.error("Tab query failed:", e);
+  }
+
+  function isHttpUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  function getDownloadDirForMode(mode) {
+    if (mode === "video") return userSettings.videoDownloadDir || "";
+    if (mode === "gif") return userSettings.gifDownloadDir || "";
+    if (mode === "direct") return "";
+    return userSettings.audioDownloadDir || userSettings.downloadDir || "";
+  }
+
+  function detectPlatform(rawUrl) {
+    let host = "";
+    try {
+      host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return { badge: "WEB", name: "Веб-страница", color: "#48485a", host: "" };
+    }
+
+    const match = (domains) => domains.some((d) => host === d || host.endsWith("." + d));
+    if (match(["youtube.com", "youtu.be"])) return { badge: "YT", name: "YouTube", color: "#ff0000", host };
+    if (match(["soundcloud.com"])) return { badge: "SC", name: "SoundCloud", color: "#ff5500", host };
+    if (match(["vk.com", "vkvideo.ru"])) return { badge: "VK", name: "VK", color: "#0077ff", host };
+    if (match(["rutube.ru"])) return { badge: "RT", name: "Rutube", color: "#00a8e8", host };
+    if (match(["tiktok.com"])) return { badge: "TT", name: "TikTok", color: "#fe2c55", host };
+    if (match(["reddit.com", "redd.it"])) return { badge: "RD", name: "Reddit", color: "#ff4500", host };
+    if (match(["x.com", "twitter.com"])) return { badge: "X", name: "X / Twitter", color: "#1da1f2", host };
+    if (match(["instagram.com"])) return { badge: "IG", name: "Instagram", color: "#e1306c", host };
+    if (match(["twitch.tv"])) return { badge: "TW", name: "Twitch", color: "#9146ff", host };
+    if (match(["coub.com"])) return { badge: "CB", name: "Coub", color: "#2b59ff", host };
+    if (match(["t.me", "web.telegram.org"])) return { badge: "TG", name: "Telegram", color: "#2aabee", host };
+    if (match(["imgur.com"])) return { badge: "IMG", name: "Imgur", color: "#1bb76e", host };
+    if (match(["pinterest.com", "pin.it"])) return { badge: "IMG", name: "Pinterest", color: "#e60023", host };
+    if (match(["tenor.com"])) return { badge: "GIF", name: "Tenor", color: "#7b2cbf", host };
+    if (match(["giphy.com"])) return { badge: "GIF", name: "Giphy", color: "#7b2cbf", host };
+
+    return { badge: "WEB", name: host || "Веб-страница", color: "#48485a", host };
   }
 
   function cleanUrl(rawUrl) {
@@ -169,10 +220,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       detectedPlaylist = { isPlaylist: true, isPurePlaylist: true, title: title, url: url };
 
-    } else if (url.includes("youtube.com/watch") || url.includes("youtube.com/shorts")) {
+    } else if (url.includes("youtube.com/watch") || url.includes("youtube.com/shorts") || url.includes("youtu.be/")) {
       mediaCard.classList.remove("hidden");
       noMediaCard.classList.add("hidden");
-      const title = tab.title.replace(" - YouTube", "").trim();
+      const title = (tab.title || "").replace(" - YouTube", "").trim() || "YouTube";
       mediaTitle.textContent = title;
       mediaTitle.title = title;
       mediaChannel.textContent = "YouTube";
@@ -183,7 +234,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       let listId = null;
       try {
         const u = new URL(url);
-        if (u.pathname === "/watch") {
+        if (u.hostname.includes("youtu.be")) {
+          videoId = u.pathname.split("/").filter(Boolean)[0] || null;
+          listId = u.searchParams.get("list");
+        } else if (u.pathname === "/watch") {
           videoId = u.searchParams.get("v");
           listId = u.searchParams.get("list");
         } else if (u.pathname.startsWith("/shorts/")) {
@@ -191,9 +245,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
       } catch {}
 
-      if (videoId) {
-        mediaThumb.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-      }
+      mediaThumb.onerror = () => { mediaThumb.src = "../icons/icon-96.png"; };
+      mediaThumb.src = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : "../icons/icon-96.png";
 
       if (listId) {
         const isJam = listId.startsWith("RD") || listId.startsWith("UL") || /джем|jam|микс|mix/i.test(title);
@@ -258,6 +311,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         playlistModeCheckbox.checked = false;
         playlistModeCheckbox.disabled = false;
       }
+    } else if (isHttpUrl(url)) {
+      const platform = detectPlatform(url);
+      mediaCard.classList.remove("hidden");
+      noMediaCard.classList.add("hidden");
+      const title = (tab.title || "").trim() || platform.name;
+      mediaTitle.textContent = title;
+      mediaTitle.title = title;
+      mediaChannel.textContent = platform.name === platform.host ? platform.host : `${platform.name} • ${platform.host}`;
+      mediaBadge.textContent = platform.badge;
+      mediaBadge.style.backgroundColor = platform.color;
+      mediaThumb.onerror = () => { mediaThumb.src = "../icons/icon-96.png"; };
+      mediaThumb.src = (tab.favIconUrl && /^(https?:|data:image\/)/i.test(tab.favIconUrl))
+        ? tab.favIconUrl
+        : "../icons/icon-96.png";
+
+      mediaPlaylistBadge.classList.add("hidden");
+      playlistToggleCard.classList.add("hidden");
+      playlistModeCheckbox.checked = false;
+      playlistModeCheckbox.disabled = false;
     } else {
       mediaCard.classList.add("hidden");
       noMediaCard.classList.remove("hidden");
@@ -293,19 +365,310 @@ document.addEventListener("DOMContentLoaded", async () => {
     updateDownloadButtonText();
   });
 
+  // Сканер медиа на активной странице (выполняется в контексте страницы)
+  function scanPageMedia() {
+    const MAX_ITEMS = 20;
+    const results = [];
+    const seen = new Set();
+
+    const isHttp = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+    const filenameFromUrl = (raw) => {
+      try {
+        const pathname = new URL(raw).pathname;
+        const part = pathname.split("/").filter(Boolean).pop() || "";
+        return decodeURIComponent(part).slice(0, 60);
+      } catch {
+        return "";
+      }
+    };
+
+    const addItem = (item) => {
+      if (results.length >= MAX_ITEMS) return;
+      if (!item || !isHttp(item.url)) return;
+      const key = `${item.type}:${item.url}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push(item);
+    };
+
+    // 1. Видео (<video> и <video><source>)
+    document.querySelectorAll("video").forEach((video) => {
+      if (results.length >= MAX_ITEMS) return;
+      const poster = isHttp(video.poster) ? video.poster : "";
+      const candidates = [video.currentSrc, video.src];
+      video.querySelectorAll("source").forEach((s) => candidates.push(s.src));
+
+      for (const raw of candidates) {
+        if (!raw) continue;
+        if (raw.startsWith("blob:")) {
+          addItem({
+            type: "video",
+            url: location.href,
+            isBlob: true,
+            label: "Видео со страницы (yt-dlp)",
+            thumb: poster
+          });
+          break;
+        } else if (isHttp(raw)) {
+          addItem({
+            type: "video",
+            url: raw,
+            isBlob: false,
+            label: video.getAttribute("title") || filenameFromUrl(raw) || "Видео",
+            thumb: poster
+          });
+          break;
+        }
+      }
+    });
+
+    // 2. Анимации и GIF (<img> и <picture><source>)
+    const gifCdnHosts = [
+      "tenor.com", "giphy.com", "imgur.com",
+      "vk.com", "vk.me", "userapi.com",
+      "telegram.org", "t.me", "cdn-telegram.org", "telesco.pe"
+    ];
+    const isAnimatedCandidate = (rawUrl) => {
+      if (!isHttp(rawUrl)) return false;
+      try {
+        const u = new URL(rawUrl);
+        const path = u.pathname.toLowerCase();
+        if (path.endsWith(".gif") || path.endsWith(".webp")) return true;
+        const host = u.hostname.toLowerCase();
+        return gifCdnHosts.some((d) => host === d || host.endsWith("." + d));
+      } catch {
+        return false;
+      }
+    };
+
+    document.querySelectorAll("img").forEach((img) => {
+      if (results.length >= MAX_ITEMS) return;
+      // Пропускаем мелкие иконки/трекеры
+      if (img.naturalWidth > 0 && img.naturalWidth < 32 && img.naturalHeight > 0 && img.naturalHeight < 32) {
+        return;
+      }
+      const src = img.currentSrc || img.src || "";
+      if (isAnimatedCandidate(src)) {
+        addItem({
+          type: "gif",
+          url: src,
+          isBlob: false,
+          label: (img.alt || "").trim() || filenameFromUrl(src) || "GIF / Анимация",
+          thumb: src
+        });
+      }
+    });
+
+    document.querySelectorAll("picture source").forEach((source) => {
+      if (results.length >= MAX_ITEMS) return;
+      const srcset = (source.srcset || "").split(",")[0].trim().split(" ")[0];
+      if (isAnimatedCandidate(srcset)) {
+        addItem({
+          type: "gif",
+          url: srcset,
+          isBlob: false,
+          label: filenameFromUrl(srcset) || "GIF / WebP",
+          thumb: srcset
+        });
+      }
+    });
+
+    // 3. Аудио (<audio>)
+    document.querySelectorAll("audio").forEach((audio) => {
+      if (results.length >= MAX_ITEMS) return;
+      const candidates = [audio.currentSrc, audio.src];
+      audio.querySelectorAll("source").forEach((s) => candidates.push(s.src));
+      for (const raw of candidates) {
+        if (isHttp(raw)) {
+          addItem({
+            type: "audio",
+            url: raw,
+            isBlob: false,
+            label: audio.getAttribute("title") || filenameFromUrl(raw) || "Аудиодорожка",
+            thumb: ""
+          });
+          break;
+        }
+      }
+    });
+
+    // 4. Meta-теги (og:video, twitter:player:stream)
+    const metaSelectors = [
+      'meta[property="og:video"]',
+      'meta[property="og:video:url"]',
+      'meta[property="og:video:secure_url"]',
+      'meta[name="twitter:player:stream"]',
+      'meta[property="twitter:player:stream"]'
+    ];
+    document.querySelectorAll(metaSelectors.join(",")).forEach((meta) => {
+      if (results.length >= MAX_ITEMS) return;
+      const content = meta.getAttribute("content") || "";
+      if (isHttp(content)) {
+        addItem({
+          type: "video",
+          url: content,
+          isBlob: false,
+          label: "Видео (meta-тег)",
+          thumb: ""
+        });
+      }
+    });
+
+    return results;
+  }
+
+  async function scanActiveTabMedia(tab) {
+    if (!detectedMediaSection || !detectedMediaList) return;
+    if (!tab || !tab.id || !isHttpUrl(tab.url || "")) {
+      detectedMediaSection.classList.add("hidden");
+      return;
+    }
+    if (!browser.scripting || typeof browser.scripting.executeScript !== "function") {
+      detectedMediaSection.classList.add("hidden");
+      return;
+    }
+
+    try {
+      const results = await browser.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: scanPageMedia
+      });
+      const items = (results && results[0] && Array.isArray(results[0].result)) ? results[0].result : [];
+      renderDetectedMedia(items);
+    } catch {
+      // Игнорируем защищённые страницы (about:, moz-extension:, CSP/ограничения)
+      detectedMediaSection.classList.add("hidden");
+    }
+  }
+
+  function triggerQuickMediaDownload(item, mode, btn) {
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "✓";
+
+    browser.runtime.sendMessage({
+      action: "START_DOWNLOAD",
+      params: {
+        url: item.url,
+        is_playlist: false,
+        playlist_title: "",
+        mode: mode,
+        format: mode === "audio"
+          ? audioFormatSelect.value
+          : (mode === "gif" ? "gif" : (userSettings.videoFormat || "mp4")),
+        audio_quality: userSettings.audioQuality || "320",
+        video_quality: videoQualitySelect.value,
+        download_dir: getDownloadDirForMode(mode),
+        referer: currentTab?.url || ""
+      }
+    }).catch(() => {}).finally(() => {
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }, 1200);
+    });
+  }
+
+  function renderDetectedMedia(items) {
+    detectedMediaList.innerHTML = "";
+    if (!items || items.length === 0) {
+      detectedMediaSection.classList.add("hidden");
+      return;
+    }
+
+    detectedMediaSection.classList.remove("hidden");
+    if (detectedMediaCount) detectedMediaCount.textContent = String(items.length);
+
+    items.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "detected-media-item";
+
+      const left = document.createElement("div");
+      left.className = "detected-item-left";
+
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "detected-thumb-wrap";
+
+      if (item.thumb && isHttpUrl(item.thumb)) {
+        const img = document.createElement("img");
+        img.className = "detected-thumb";
+        img.src = item.thumb;
+        img.alt = "";
+        img.onerror = () => {
+          thumbWrap.textContent = item.type === "gif" ? "🎞️" : (item.type === "audio" ? "🎵" : "🎬");
+        };
+        thumbWrap.appendChild(img);
+      } else {
+        const icon = document.createElement("span");
+        icon.className = "detected-type-icon";
+        icon.textContent = item.type === "gif" ? "🎞️" : (item.type === "audio" ? "🎵" : "🎬");
+        thumbWrap.appendChild(icon);
+      }
+
+      const info = document.createElement("div");
+      info.className = "detected-info";
+
+      const title = document.createElement("div");
+      title.className = "detected-title";
+      title.textContent = item.label || "Медиа";
+      title.title = item.url;
+
+      const sub = document.createElement("div");
+      sub.className = "detected-sub";
+      let subText = item.type === "gif" ? "GIF / Изображение" : (item.type === "audio" ? "Аудио" : "Видео");
+      if (item.isBlob) {
+        subText = "Поток страницы (yt-dlp)";
+      } else {
+        try {
+          subText += ` • ${new URL(item.url).hostname.replace(/^www\./, "")}`;
+        } catch {}
+      }
+      sub.textContent = subText;
+
+      info.appendChild(title);
+      info.appendChild(sub);
+      left.appendChild(thumbWrap);
+      left.appendChild(info);
+
+      const actions = document.createElement("div");
+      actions.className = "detected-actions";
+
+      const dlMode = item.type === "audio" ? "audio" : (item.type === "video" ? "video" : "direct");
+      const dlBtn = document.createElement("button");
+      dlBtn.className = "detected-btn";
+      dlBtn.textContent = "⬇";
+      dlBtn.title = item.type === "gif" ? "Скачать оригинал" : "Скачать";
+      dlBtn.addEventListener("click", () => triggerQuickMediaDownload(item, dlMode, dlBtn));
+      actions.appendChild(dlBtn);
+
+      if (item.type === "video" || item.type === "gif") {
+        const gifBtn = document.createElement("button");
+        gifBtn.className = "detected-btn detected-btn-gif";
+        gifBtn.textContent = "GIF";
+        gifBtn.title = "Скачать и конвертировать в GIF";
+        gifBtn.addEventListener("click", () => triggerQuickMediaDownload(item, "gif", gifBtn));
+        actions.appendChild(gifBtn);
+      }
+
+      row.appendChild(left);
+      row.appendChild(actions);
+      detectedMediaList.appendChild(row);
+    });
+  }
+
   // Download Trigger Action
   downloadBtn.addEventListener("click", async () => {
     let targetUrl = manualUrlInput.value.trim();
     const isPlaylistDownload = Boolean(playlistModeCheckbox && playlistModeCheckbox.checked);
 
-    if (!targetUrl && currentTab && (currentTab.url.includes("youtube.com") || currentTab.url.includes("soundcloud.com"))) {
+    if (!targetUrl && currentTab && isHttpUrl(currentTab.url || "")) {
       targetUrl = isPlaylistDownload ? currentTab.url : cleanUrl(currentTab.url);
     } else if (targetUrl && !isPlaylistDownload) {
       targetUrl = cleanUrl(targetUrl);
     }
 
-    if (!targetUrl) {
-      alert("Укажите ссылку на YouTube или SoundCloud!");
+    if (!targetUrl || !isHttpUrl(targetUrl)) {
+      alert("Укажите корректную http:// или https:// ссылку!");
       return;
     }
 
@@ -322,12 +685,13 @@ document.addEventListener("DOMContentLoaded", async () => {
           is_playlist: isPlaylistDownload,
           playlist_title: playlistTitle,
           mode: currentMode,
-          format: currentMode === "audio" ? audioFormatSelect.value : (userSettings.videoFormat || "mp4"),
+          format: currentMode === "audio"
+            ? audioFormatSelect.value
+            : (currentMode === "gif" ? "gif" : (userSettings.videoFormat || "mp4")),
           audio_quality: userSettings.audioQuality || "320",
           video_quality: videoQualitySelect.value,
-          download_dir: currentMode === "video"
-            ? (userSettings.videoDownloadDir || "")
-            : (userSettings.audioDownloadDir || userSettings.downloadDir || "")
+          download_dir: getDownloadDirForMode(currentMode),
+          referer: currentTab?.url || ""
         }
       });
       if (res && res.success) {
