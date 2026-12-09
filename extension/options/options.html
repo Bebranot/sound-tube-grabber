@@ -42,12 +42,17 @@
           <span class="detail-label">Папка видео (по умолчанию):</span>
           <span id="detail-folder-video" class="detail-value">~/Downloads/SoundTube Videos</span>
         </div>
+        <div class="detail-row">
+          <span class="detail-label">Папка GIF (по умолчанию):</span>
+          <span id="detail-folder-gif" class="detail-value">~/Downloads/SoundTube GIFs</span>
+        </div>
       </div>
       <div class="companion-actions">
         <button id="btn-ping" class="secondary-btn">🔄 Проверить связь</button>
         <button id="btn-update-ytdlp" class="secondary-btn">⚡ Обновить yt-dlp</button>
         <button id="btn-open-dir" class="secondary-btn">📂 Папка аудио</button>
         <button id="btn-open-video-dir" class="secondary-btn">🎬 Папка видео</button>
+        <button id="btn-open-gif-dir" class="secondary-btn">🎞️ Папка GIF</button>
         <button id="btn-open-log" class="secondary-btn">📋 Открыть лог</button>
       </div>
     </section>
@@ -57,13 +62,14 @@
       <!-- Default Mode & Formats -->
       <section class="card">
         <h2>Форматы по умолчанию</h2>
-        <p class="section-desc">Формат, который выбирается при клике по кнопке в интерфейсе YouTube и SoundCloud.</p>
+        <p class="section-desc">Формат по умолчанию для быстрого скачивания и кнопок в интерфейсе поддерживаемых сайтов.</p>
 
         <div class="form-group">
           <label for="setting-mode">Основной режим скачивания:</label>
           <select id="setting-mode" class="select-field">
             <option value="audio">Только аудио (Музыка в MP3 / FLAC / Opus)</option>
             <option value="video">Видео + Звук (MP4 / MKV до 4K)</option>
+            <option value="gif">GIF (Анимация без звука)</option>
           </select>
         </div>
 
@@ -161,6 +167,11 @@
         <div class="form-group" style="margin-top: 8px;">
           <label for="setting-video-download-dir">Папка для видео (оставьте пустым для ~/Downloads/SoundTube Videos):</label>
           <input type="text" id="setting-video-download-dir" class="text-field" placeholder="По умолчанию: ~/Downloads/SoundTube Videos (например D:\Videos)">
+        </div>
+
+        <div class="form-group" style="margin-top: 8px;">
+          <label for="setting-gif-download-dir">Папка для GIF (оставьте пустым для ~/Downloads/SoundTube GIFs):</label>
+          <input type="text" id="setting-gif-download-dir" class="text-field" placeholder="По умолчанию: ~/Downloads/SoundTube GIFs (например D:\GIFs)">
         </div>
       </section>
 

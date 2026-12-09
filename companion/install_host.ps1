@@ -53,13 +53,12 @@ $manifestContent = @"
   "path": "$escapedBatPath",
   "type": "stdio",
   "allowed_extensions": [
-    "soundtube@grabber.local",
-    "soundtube-grabber-7k4m9@personal.local"
+    "soundtube-grabber@bebranot.github.io"
   ]
 }
 "@
 
-[System.IO.File]::WriteAllText($JsonPath, $manifestContent, [System.Text.Encoding]::UTF8)
+[System.IO.File]::WriteAllText($JsonPath, $manifestContent, (New-Object System.Text.UTF8Encoding($false)))
 
 # Register in Windows Registry for Firefox
 $regPath = "HKCU:\Software\Mozilla\NativeMessagingHosts\sound_tube_companion"
@@ -71,4 +70,4 @@ Set-ItemProperty -Path $regPath -Name "(Default)" -Value $JsonPath
 Write-Host "`nSUCCESS: Companion host registered successfully!" -ForegroundColor Green
 Write-Host "Manifest: $JsonPath" -ForegroundColor Gray
 Write-Host "Registry: $regPath" -ForegroundColor Gray
-Write-Host "Extension Gecko ID: soundtube@grabber.local`n" -ForegroundColor Gray
+Write-Host "Extension Gecko ID: soundtube-grabber@bebranot.github.io`n" -ForegroundColor Gray

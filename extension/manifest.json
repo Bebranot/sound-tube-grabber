@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
   "name": "SoundTube Grabber",
-  "version": "1.0.0",
-  "description": "Ультимативный загрузчик аудио и видео с YouTube и SoundCloud с нативной склейкой через Companion.",
+  "version": "1.2.0",
+  "description": "Скачивайте видео, аудио, GIF и прямые медиа с YouTube, SoundCloud, VK Video, TikTok, Reddit и других сайтов в 1 клик через Native Companion.",
+  "author": "Bebranot",
+  "homepage_url": "https://github.com/Bebranot/sound-tube-grabber",
   "icons": {
     "48": "icons/icon-48.png",
     "96": "icons/icon-96.png",
@@ -10,7 +12,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "soundtube-grabber-7k4m9@personal.local",
+      "id": "soundtube-grabber@bebranot.github.io",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [

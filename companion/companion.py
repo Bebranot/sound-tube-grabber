@@ -110,14 +110,14 @@ for _possible_env in [_script_dir / ".env", _script_dir.parent / ".env"]:
 
 AI_CONFIG = {
     "api_key": os.environ.get("AI_API_KEY") or _env_vars.get("AI_API_KEY", ""),
-    "base_url": (os.environ.get("AI_BASE_URL") or _env_vars.get("AI_BASE_URL", "https://ai.starimg.ru/v1")).rstrip("/"),
-    "model": os.environ.get("AI_MODEL") or _env_vars.get("AI_MODEL", "deepseek-v4.1-flash")
+    "base_url": (os.environ.get("AI_BASE_URL") or _env_vars.get("AI_BASE_URL", "")).rstrip("/"),
+    "model": os.environ.get("AI_MODEL") or _env_vars.get("AI_MODEL", "")
 }
 
-if AI_CONFIG["api_key"]:
+if AI_CONFIG["api_key"] and AI_CONFIG["base_url"]:
     logging.info(f"AI Metadata Analyzer initialized: model={AI_CONFIG['model']}, base_url={AI_CONFIG['base_url']}")
 else:
-    logging.info("AI Metadata Analyzer: No API key found. Using local regex heuristic.")
+    logging.info("AI Metadata Analyzer: No API key or base_url configured. Using local regex heuristic.")
 
 
 
@@ -708,13 +708,13 @@ def extract_metadata_via_ai(
     Call DeepSeek (or configured LLM) via OpenAI-compatible endpoint to parse messy track titles,
     descriptions, and artist info into clean ID3-ready metadata.
     """
-    api_key = AI_CONFIG.get("api_key")
-    if not api_key:
+    api_key = AI_CONFIG.get("api_key", "")
+    base_url = AI_CONFIG.get("base_url", "").rstrip("/")
+    model = AI_CONFIG.get("model", "")
+    if not api_key or not base_url or not model:
         return None
 
-    base_url = AI_CONFIG.get("base_url", "https://ai.starimg.ru/v1").rstrip("/")
     endpoint = f"{base_url}/chat/completions"
-    model = AI_CONFIG.get("model", "deepseek-v4.1-flash")
 
     system_prompt = (
         "You are an expert music and soundtrack metadata analyzer.\n"
@@ -931,7 +931,7 @@ def optimize_audio_file(
         genre = str(info["categories"][0])
 
     parsed = None
-    if AI_CONFIG.get("api_key"):
+    if AI_CONFIG.get("api_key") and AI_CONFIG.get("base_url") and AI_CONFIG.get("model"):
         try:
             parsed = extract_metadata_via_ai(
                 title=raw_title,
@@ -1268,7 +1268,7 @@ class NativeMessagingHost:
             "ytdlp_version": YTDLP_VERSION,
             "ffmpeg_available": check_ffmpeg(),
             "aria2c_available": check_aria2c(),
-            "ai_enabled": bool(AI_CONFIG.get("api_key")),
+            "ai_enabled": bool(AI_CONFIG.get("api_key") and AI_CONFIG.get("base_url") and AI_CONFIG.get("model")),
             "ai_model": AI_CONFIG.get("model", ""),
             "default_download_dir": str(get_default_audio_dir()),
             "default_audio_dir": str(get_default_audio_dir()),

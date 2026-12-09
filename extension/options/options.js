@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const videoFormatSelect = document.getElementById("setting-video-format");
   const audioDownloadDirInput = document.getElementById("setting-audio-download-dir");
   const videoDownloadDirInput = document.getElementById("setting-video-download-dir");
+  const gifDownloadDirInput = document.getElementById("setting-gif-download-dir");
   const filenameTemplateSelect = document.getElementById("setting-filename-template");
 
   // Enhancements
@@ -30,10 +31,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const detailFfmpeg = document.getElementById("detail-ffmpeg");
   const detailFolder = document.getElementById("detail-folder");
   const detailFolderVideo = document.getElementById("detail-folder-video");
+  const detailFolderGif = document.getElementById("detail-folder-gif");
   const btnPing = document.getElementById("btn-ping");
   const btnUpdate = document.getElementById("btn-update-ytdlp");
   const btnOpenDir = document.getElementById("btn-open-dir");
   const btnOpenVideoDir = document.getElementById("btn-open-video-dir");
+  const btnOpenGifDir = document.getElementById("btn-open-gif-dir");
   const btnOpenLog = document.getElementById("btn-open-log");
 
   // 1. Load Current Settings
@@ -48,6 +51,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         videoFormatSelect.value = s.videoFormat || "mp4";
         audioDownloadDirInput.value = s.audioDownloadDir || s.downloadDir || "";
         videoDownloadDirInput.value = s.videoDownloadDir || "";
+        if (gifDownloadDirInput) {
+          gifDownloadDirInput.value = s.gifDownloadDir || "";
+        }
         filenameTemplateSelect.value = s.filenameTemplate || "%(title)s.%(ext)s";
 
         embedThumbnailCheckbox.checked = s.embedThumbnail !== false;
@@ -79,6 +85,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (detailFolderVideo) {
           detailFolderVideo.textContent = res.default_video_dir || "~/Downloads/SoundTube Videos";
         }
+        if (detailFolderGif) {
+          detailFolderGif.textContent = res.default_gif_dir || "~/Downloads/SoundTube GIFs";
+        }
       } else {
         indicator.className = "badge badge-danger";
         indicator.textContent = "Не найден";
@@ -103,6 +112,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       videoFormat: videoFormatSelect.value,
       audioDownloadDir: audioDownloadDirInput.value.trim(),
       videoDownloadDir: videoDownloadDirInput.value.trim(),
+      gifDownloadDir: gifDownloadDirInput ? gifDownloadDirInput.value.trim() : "",
       downloadDir: audioDownloadDirInput.value.trim(), // backward compat
       filenameTemplate: filenameTemplateSelect.value,
       embedThumbnail: embedThumbnailCheckbox.checked,
@@ -151,6 +161,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (btnOpenVideoDir) {
     btnOpenVideoDir.addEventListener("click", () => {
       browser.runtime.sendMessage({ action: "OPEN_FOLDER", path: videoDownloadDirInput.value.trim(), mode: "video" });
+    });
+  }
+
+  if (btnOpenGifDir) {
+    btnOpenGifDir.addEventListener("click", () => {
+      browser.runtime.sendMessage({ action: "OPEN_FOLDER", path: gifDownloadDirInput ? gifDownloadDirInput.value.trim() : "", mode: "gif" });
     });
   }
 
