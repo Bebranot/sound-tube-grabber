@@ -43,3 +43,6 @@ Thumbs.db
 # Temp downloads folder
 companion/downloads/
 downloads/
+
+# Packaged extension archives
+*.zip

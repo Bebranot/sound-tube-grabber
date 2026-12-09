@@ -53,7 +53,8 @@ $manifestContent = @"
   "path": "$escapedBatPath",
   "type": "stdio",
   "allowed_extensions": [
-    "soundtube@grabber.local"
+    "soundtube@grabber.local",
+    "soundtube-grabber-7k4m9@personal.local"
   ]
 }
 "@
